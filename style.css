@@ -2,7 +2,7 @@
    EDITORIAL MINIMALIST PERSONAL SITE - JORGE CONTRERAS
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 :root {
   /* Warm editorial dark theme */
@@ -1416,21 +1416,21 @@ html.resume-checking body.resume-page {
   );
 }
 
-/* Layer 4: Razor-Sharp HD Kinetic Specular Typography */
+/* Layer 4: Sculpted Physical 3D Typography Stage */
 .minimal-brand-stage {
   position: relative;
   z-index: 5;
-  padding: 24px 12px;
+  padding: 28px 16px;
   cursor: pointer;
 }
 
 .minimal-landing-brand {
   position: relative;
   font-family: var(--font-sans);
-  font-size: clamp(1.18rem, 4.9vw, 4.85rem);
-  font-weight: 700;
+  font-size: clamp(1.18rem, 4.8vw, 5.0rem);
+  font-weight: 800;
   color: #f3efe6;
-  letter-spacing: -0.032em;
+  letter-spacing: -0.024em;
   line-height: 1.15;
   margin: 0;
   white-space: nowrap;
@@ -1442,13 +1442,21 @@ html.resume-checking body.resume-page {
 }
 
 [data-theme="light"] .minimal-landing-brand {
-  color: #151722;
+  color: #12141e;
 }
 
 .brand-visual-row {
   display: inline-flex;
   align-items: baseline;
   justify-content: center;
+}
+
+.brand-baseline-probe {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  vertical-align: baseline;
+  pointer-events: none;
 }
 
 .brand-char-wrap {
@@ -1458,24 +1466,21 @@ html.resume-checking body.resume-page {
   vertical-align: baseline;
 }
 
-.brand-char-glow {
-  position: absolute;
-  inset: 0;
-  display: inline-block;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0;
-  filter: blur(11px);
-  transform-origin: 50% 60%;
-  will-change: transform, opacity, color;
-}
-
 .brand-char {
   position: relative;
   z-index: 1;
   display: inline-block;
   transform-origin: 50% 60%;
   will-change: transform, background-image, opacity;
+}
+
+/* When 3D physical WebGL letter rendering is active, keep DOM layout crisp & transparent */
+.minimal-landing-container.webgl-type-active .brand-char {
+  opacity: 0 !important;
+  color: transparent !important;
+}
+
+.minimal-landing-container:not(.webgl-type-active) .brand-char {
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;

@@ -685,7 +685,7 @@
       });
   }
 
-  // --- 8. INTERACTIVE HOLDING SCREEN (WEBGL HD LIQUID + SILK FILAMENTS + SPECULAR TYPE) ---
+  // --- 8. INTERACTIVE HOLDING SCREEN (WEBGL 2-PASS PHYSICAL 3D TYPE + LIQUID CAUSTICS + SILK FILAMENTS) ---
   function initInteractiveHoldingScreen() {
     const stage = document.getElementById('minimalHoldingScreen');
     const brandEl = document.getElementById('kineticBrand');
@@ -700,8 +700,8 @@
 
     const rawText = brandEl.textContent.trim() || 'JorgeJoseContreras.com';
     const dotIdx = rawText.indexOf('.');
-    const UPPER_GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const LOWER_GLYPHS = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const UPPER_GLYPHS = 'ABDEHKMNRSX23578';
+    const LOWER_GLYPHS = 'acdemnorstx';
 
     function randomGlyphFor(ch) {
       if (ch === '.') return '.';
@@ -733,44 +733,44 @@
           isLight: true,
           targetThemeMix: 1.0,
           baseRgb: [16, 18, 28],
-          baseSecondaryRgb: [52, 57, 78],
-          tldRgb: [156, 102, 68],
-          tldSecondaryRgb: [198, 128, 72],
+          baseSecondaryRgb: [46, 50, 70],
+          tldRgb: [140, 82, 42],
+          tldSecondaryRgb: [184, 114, 62],
           specularRgb: [99, 102, 241],
           accentStops: [
-            [217, 119, 6],   // Rich Amber
-            [79, 70, 229],   // Royal Indigo
-            [2, 132, 199]    // Cerulean
-          ],
-          filamentStops: [
-            [180, 95, 25],
+            [217, 119, 6],
             [79, 70, 229],
             [2, 132, 199]
           ],
-          filamentAlpha: 0.24,
-          filamentBoostAlpha: 0.48
+          filamentStops: [
+            [175, 92, 28],
+            [79, 70, 229],
+            [2, 132, 199]
+          ],
+          filamentAlpha: 0.22,
+          filamentBoostAlpha: 0.44
         };
       }
       return {
         isLight: false,
         targetThemeMix: 0.0,
-        baseRgb: [246, 243, 236],
-        baseSecondaryRgb: [204, 198, 186],
-        tldRgb: [222, 174, 124],
-        tldSecondaryRgb: [176, 128, 82],
+        baseRgb: [242, 239, 233],
+        baseSecondaryRgb: [198, 192, 182],
+        tldRgb: [226, 178, 126],
+        tldSecondaryRgb: [180, 130, 84],
         specularRgb: [255, 255, 255],
         accentStops: [
-          [245, 196, 124], // Warm Gold
-          [139, 148, 255], // Luminous Indigo
-          [56, 189, 248]   // Crisp Cyan
+          [245, 196, 124],
+          [139, 148, 255],
+          [56, 189, 248]
         ],
         filamentStops: [
           [212, 163, 115],
           [129, 140, 248],
           [56, 189, 248]
         ],
-        filamentAlpha: 0.20,
-        filamentBoostAlpha: 0.52
+        filamentAlpha: 0.19,
+        filamentBoostAlpha: 0.48
       };
     }
 
@@ -782,7 +782,7 @@
       return mixRgb(stops[idx % stops.length], stops[(idx + 1) % stops.length], frac);
     }
 
-    // --- Split Brand Characters with Ambient Optical Glow + Crisp Vector Front ---
+    // --- Split DOM Characters & Baseline Probe for Exact Metric Synchronization ---
     brandEl.innerHTML = '';
     const srText = document.createElement('span');
     srText.className = 'sr-only';
@@ -792,6 +792,10 @@
     visualRow.className = 'brand-visual-row';
     visualRow.setAttribute('aria-hidden', 'true');
 
+    const baselineProbe = document.createElement('span');
+    baselineProbe.className = 'brand-baseline-probe';
+    visualRow.appendChild(baselineProbe);
+
     const charStates = [];
     const nowInit = performance.now();
 
@@ -800,37 +804,32 @@
       const wrap = document.createElement('span');
       wrap.className = 'brand-char-wrap';
 
-      const glowSpan = document.createElement('span');
-      glowSpan.className = 'brand-char-glow';
-      glowSpan.textContent = ch;
-
       const span = document.createElement('span');
       span.className = 'brand-char';
       span.textContent = ch;
 
-      wrap.appendChild(glowSpan);
       wrap.appendChild(span);
       visualRow.appendChild(wrap);
 
       charStates.push({
         wrap,
-        glowSpan,
         span,
         orig: ch,
+        activeGlyph: ch,
         idx: i,
         isTld: dotIdx !== -1 && i >= dotIdx,
         cx: 0,
         cy: 0,
         x: 0,
-        y: prefersReducedMotion ? 0 : 26,
+        y: prefersReducedMotion ? 0 : 24,
         vx: 0,
         vy: 0,
         scale: prefersReducedMotion ? 1 : 0.78,
         rotZ: 0,
         glow: 0,
         opacity: prefersReducedMotion ? 1 : 0,
-        startAt: prefersReducedMotion ? 0 : nowInit + 70 + i * 24,
-        scrambleUntil: prefersReducedMotion ? 0 : nowInit + 250 + i * 24,
+        startAt: prefersReducedMotion ? 0 : nowInit + 60 + i * 22,
+        scrambleUntil: prefersReducedMotion ? 0 : nowInit + 230 + i * 22,
         nextSwap: 0
       });
     }
@@ -838,20 +837,169 @@
     brandEl.appendChild(srText);
     brandEl.appendChild(visualRow);
 
+    let domFontSize = 64;
+    let baselineY = window.innerHeight * 0.5;
+    let brandBounds = { left: 0, right: 0, top: 0, bottom: 0 };
+
     function measureCharPositions() {
+      domFontSize = parseFloat(window.getComputedStyle(brandEl).fontSize) || 64;
       charStates.forEach(c => {
         c.wrap.style.width = '';
       });
+
+      const probeRect = baselineProbe.getBoundingClientRect();
+      baselineY = probeRect.bottom || probeRect.top;
+
       charStates.forEach(c => {
         const rect = c.wrap.getBoundingClientRect();
         c.cx = rect.left + rect.width * 0.5;
         c.cy = rect.top + rect.height * 0.5;
         c.wrap.style.width = rect.width.toFixed(2) + 'px';
       });
+
+      const bRect = brandEl.getBoundingClientRect();
+      brandBounds = {
+        left: bRect.left,
+        right: bRect.right,
+        top: bRect.top,
+        bottom: bRect.bottom
+      };
     }
 
-    // --- WebGL Full-Res Domain-Warped Liquid & Caustics Engine ---
-    function initWebGLShader(canvas) {
+    // --- High-DPI Multi-Channel Glyph Atlas (R: Sharp Edge, G: Smooth 3D Dome, B: Chamfer, A: Soft Shadow) ---
+    const ATLAS_W = 2048;
+    const ATLAS_H = 1024;
+    const ATLAS_COLS = 8;
+    const ATLAS_ROWS = 4;
+    const CELL_SIZE = 256;
+    const ATLAS_FONT_SIZE = 154;
+    const CELL_BASELINE_OFFSET = 174; // px down from top of 256px cell
+
+    const uniqueCharset = [];
+    const charPool = rawText + UPPER_GLYPHS + LOWER_GLYPHS;
+    for (let i = 0; i < charPool.length; i++) {
+      if (!uniqueCharset.includes(charPool[i]) && uniqueCharset.length < ATLAS_COLS * ATLAS_ROWS) {
+        uniqueCharset.push(charPool[i]);
+      }
+    }
+
+    const glyphMap = new Map();
+    uniqueCharset.forEach((ch, idx) => {
+      glyphMap.set(ch, {
+        col: idx % ATLAS_COLS,
+        row: Math.floor(idx / ATLAS_COLS)
+      });
+    });
+
+    function boxBlurTile(src, dst, w, h, r) {
+      const tmp = new Float32Array(w * h);
+      const inv = 1 / (r * 2 + 1);
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        let sum = 0;
+        for (let x = -r; x <= r; x++) {
+          if (x >= 0 && x < w) sum += src[row + x];
+        }
+        for (let x = 0; x < w; x++) {
+          tmp[row + x] = sum * inv;
+          const addX = x + r + 1;
+          const subX = x - r;
+          if (addX < w) sum += src[row + addX];
+          if (subX >= 0) sum -= src[row + subX];
+        }
+      }
+      for (let x = 0; x < w; x++) {
+        let sum = 0;
+        for (let y = -r; y <= r; y++) {
+          if (y >= 0 && y < h) sum += tmp[y * w + x];
+        }
+        for (let y = 0; y < h; y++) {
+          const val = sum * inv;
+          dst[y * w + x] = val < 0 ? 0 : val > 255 ? 255 : Math.round(val);
+          const addY = y + r + 1;
+          const subY = y - r;
+          if (addY < h) sum += tmp[addY * w + x];
+          if (subY >= 0) sum -= tmp[subY * w + x];
+        }
+      }
+    }
+
+    function multiPassBlurTile(sharpTile, w, h, radius, passes) {
+      let a = new Uint8Array(sharpTile);
+      let b = new Uint8Array(w * h);
+      for (let p = 0; p < passes; p++) {
+        boxBlurTile(a, b, w, h, radius);
+        const swap = a;
+        a = b;
+        b = swap;
+      }
+      return a;
+    }
+
+    function buildGlyphAtlasBytes() {
+      const c2d = document.createElement('canvas');
+      c2d.width = ATLAS_W;
+      c2d.height = ATLAS_H;
+      const actx = c2d.getContext('2d');
+      if (!actx) return null;
+
+      actx.clearRect(0, 0, ATLAS_W, ATLAS_H);
+      actx.fillStyle = '#ffffff';
+      actx.textAlign = 'center';
+      actx.textBaseline = 'alphabetic';
+      actx.font = `800 ${ATLAS_FONT_SIZE}px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif`;
+
+      uniqueCharset.forEach(ch => {
+        const slot = glyphMap.get(ch);
+        if (!slot) return;
+        const cx = slot.col * CELL_SIZE + CELL_SIZE * 0.5;
+        const by = slot.row * CELL_SIZE + CELL_BASELINE_OFFSET;
+        actx.fillText(ch, cx, by);
+      });
+
+      const img = actx.getImageData(0, 0, ATLAS_W, ATLAS_H);
+      const src = img.data;
+      const out = new Uint8Array(ATLAS_W * ATLAS_H * 4);
+      const tileN = CELL_SIZE * CELL_SIZE;
+      const sharpTile = new Uint8Array(tileN);
+
+      uniqueCharset.forEach(ch => {
+        const slot = glyphMap.get(ch);
+        if (!slot) return;
+        const ox = slot.col * CELL_SIZE;
+        const oy = slot.row * CELL_SIZE;
+
+        for (let ty = 0; ty < CELL_SIZE; ty++) {
+          const globalRow = (oy + ty) * ATLAS_W + ox;
+          const tileRow = ty * CELL_SIZE;
+          for (let tx = 0; tx < CELL_SIZE; tx++) {
+            sharpTile[tileRow + tx] = src[(globalRow + tx) * 4 + 3];
+          }
+        }
+
+        const domeTile = multiPassBlurTile(sharpTile, CELL_SIZE, CELL_SIZE, 6, 3);
+        const chamferTile = multiPassBlurTile(sharpTile, CELL_SIZE, CELL_SIZE, 2, 2);
+        const shadowTile = multiPassBlurTile(sharpTile, CELL_SIZE, CELL_SIZE, 12, 3);
+
+        for (let ty = 0; ty < CELL_SIZE; ty++) {
+          const globalRow = (oy + ty) * ATLAS_W + ox;
+          const tileRow = ty * CELL_SIZE;
+          for (let tx = 0; tx < CELL_SIZE; tx++) {
+            const ti = tileRow + tx;
+            const gi = (globalRow + tx) * 4;
+            out[gi] = sharpTile[ti];
+            out[gi + 1] = domeTile[ti];
+            out[gi + 2] = chamferTile[ti];
+            out[gi + 3] = shadowTile[ti];
+          }
+        }
+      });
+
+      return out;
+    }
+
+    // --- WebGL 2-Pass Pipeline (Liquid Fluid Scene + Real-Time 3D Sculpted Letters) ---
+    function initWebGLPipeline(canvas) {
       if (!canvas) return null;
       const gl = canvas.getContext('webgl', {
         alpha: false,
@@ -863,14 +1011,44 @@
 
       if (!gl) return null;
 
-      const vsSource = `
+      function compileShader(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          console.warn('WebGL shader warning:', gl.getShaderInfoLog(s));
+          gl.deleteShader(s);
+          return null;
+        }
+        return s;
+      }
+
+      function createProg(vsSrc, fsSrc) {
+        const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+        const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+        if (!vs || !fs) return null;
+        const p = gl.createProgram();
+        gl.attachShader(p, vs);
+        gl.attachShader(p, fs);
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+          console.warn('WebGL link warning:', gl.getProgramInfoLog(p));
+          gl.deleteProgram(p);
+          return null;
+        }
+        return p;
+      }
+
+      const quadVs = `
         attribute vec2 a_pos;
+        varying vec2 v_uv;
         void main() {
+          v_uv = a_pos * 0.5 + 0.5;
           gl_Position = vec4(a_pos, 0.0, 1.0);
         }
       `;
 
-      const fsSource = `
+      const bgFs = `
         precision highp float;
 
         uniform vec2 u_resolution;
@@ -971,7 +1149,7 @@
             }
           }
 
-          vec2 p = st * 1.45;
+          vec2 p = st * 1.55;
           float t = u_time;
 
           vec2 q = vec2(
@@ -987,44 +1165,43 @@
           float f = fbm(p + 2.35 * r + vec2(0.035 * t, -0.025 * t));
 
           float fold = smoothstep(0.14, 0.88, f);
-          float ridge1 = pow(clamp(1.0 - abs(f - 0.52) * 3.0, 0.0, 1.0), 2.7);
-          float ridge2 = pow(clamp(1.0 - abs(r.x - 0.5) * 3.2, 0.0, 1.0), 3.0);
+          float ridge1 = pow(clamp(1.0 - abs(f - 0.52) * 3.0, 0.0, 1.0), 2.8);
+          float ridge2 = pow(clamp(1.0 - abs(r.x - 0.5) * 3.2, 0.0, 1.0), 3.1);
           float fineSilk = pow(0.5 + 0.5 * sin(f * 17.5 + r.y * 8.0 - t * 0.5), 6.5);
-          float liquidGlow = clamp(mEnergy * 0.75 + waveGlow * 0.85, 0.0, 1.35);
+          float liquidGlow = clamp(mEnergy * 0.72 + waveGlow * 0.85, 0.0, 1.35);
 
-          // Dark obsidian liquid silk palette
-          vec3 dBase = vec3(0.022, 0.026, 0.045);
-          vec3 dSapphire = vec3(0.065, 0.095, 0.215);
-          vec3 dIndigo = vec3(0.32, 0.35, 0.88);
-          vec3 dGold = vec3(0.84, 0.64, 0.45);
-          vec3 dCyan = vec3(0.18, 0.72, 0.94);
+          // Restrained rich obsidian background so floating platinum 3D typography reads effortlessly
+          vec3 dBase = vec3(0.018, 0.022, 0.038);
+          vec3 dSapphire = vec3(0.055, 0.082, 0.185);
+          vec3 dIndigo = vec3(0.28, 0.31, 0.82);
+          vec3 dGold = vec3(0.84, 0.64, 0.44);
+          vec3 dCyan = vec3(0.16, 0.68, 0.90);
 
-          vec3 darkCol = mix(dBase, dSapphire, fold * 0.85);
-          darkCol = mix(darkCol, dIndigo * 0.58, smoothstep(0.35, 0.82, r.x) * 0.65);
-          darkCol += dGold * ridge1 * (0.20 + liquidGlow * 0.28);
-          darkCol += dCyan * ridge2 * (0.14 + liquidGlow * 0.24);
-          darkCol += mix(dGold, dCyan, r.y) * fineSilk * (0.14 + liquidGlow * 0.32);
-          darkCol += vec3(0.95, 0.88, 0.78) * coreInf * (ridge1 + fineSilk * 0.7) * 0.24;
-          darkCol *= clamp(1.0 - dot(st * 0.52, st * 0.52) * 0.38, 0.62, 1.0);
+          vec3 darkCol = mix(dBase, dSapphire, fold * 0.82);
+          darkCol = mix(darkCol, dIndigo * 0.48, smoothstep(0.35, 0.82, r.x) * 0.55);
+          darkCol += dGold * ridge1 * (0.16 + liquidGlow * 0.25);
+          darkCol += dCyan * ridge2 * (0.11 + liquidGlow * 0.22);
+          darkCol += mix(dGold, dCyan, r.y) * fineSilk * (0.12 + liquidGlow * 0.28);
+          darkCol += vec3(0.95, 0.88, 0.78) * coreInf * (ridge1 + fineSilk * 0.7) * 0.20;
+          darkCol *= clamp(1.0 - dot(st * 0.52, st * 0.52) * 0.42, 0.58, 1.0);
 
-          // Light alabaster & iridescent mineral silk palette
-          vec3 lBase = vec3(0.978, 0.970, 0.953);
-          vec3 lWarm = vec3(0.935, 0.908, 0.865);
-          vec3 lIndigo = vec3(0.38, 0.36, 0.88);
-          vec3 lAmber = vec3(0.84, 0.51, 0.22);
-          vec3 lSky = vec3(0.08, 0.58, 0.88);
+          // Clean warm alabaster-pearl background so deep obsidian-chrome 3D typography pops boldly
+          vec3 lBase = vec3(0.976, 0.968, 0.950);
+          vec3 lWarm = vec3(0.918, 0.888, 0.842);
+          vec3 lIndigo = vec3(0.38, 0.36, 0.86);
+          vec3 lAmber = vec3(0.82, 0.50, 0.22);
+          vec3 lSky = vec3(0.10, 0.56, 0.86);
 
-          vec3 lightCol = mix(lBase, lWarm, fold * 0.68);
+          vec3 lightCol = mix(lBase, lWarm, fold * 0.65);
           vec3 lTint = mix(lAmber, lIndigo, smoothstep(0.28, 0.74, r.x));
-          lTint = mix(lTint, lSky, smoothstep(0.45, 0.85, q.y) * 0.55);
-          lightCol = mix(lightCol, lTint, (ridge1 * 0.14 + ridge2 * 0.11 + liquidGlow * 0.10));
-          lightCol += vec3(0.14, 0.12, 0.09) * fineSilk * (0.28 + liquidGlow * 0.45);
-          lightCol = mix(lightCol, vec3(1.0, 0.99, 0.97), coreInf * 0.26);
+          lTint = mix(lTint, lSky, smoothstep(0.45, 0.85, q.y) * 0.5);
+          lightCol = mix(lightCol, lTint, (ridge1 * 0.13 + ridge2 * 0.10 + liquidGlow * 0.10));
+          lightCol += vec3(0.12, 0.10, 0.08) * fineSilk * (0.24 + liquidGlow * 0.42);
+          lightCol = mix(lightCol, vec3(1.0, 0.99, 0.97), coreInf * 0.24);
           lightCol = clamp(lightCol, 0.0, 1.0);
 
           vec3 col = mix(darkCol, lightCol, u_theme);
 
-          // Ultra-fine sub-pixel noise dither eliminates 8-bit banding cleanly
           float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
           col += dither * (1.25 / 255.0);
 
@@ -1032,62 +1209,272 @@
         }
       `;
 
-      function compile(type, src) {
-        const shader = gl.createShader(type);
-        gl.shaderSource(shader, src);
-        gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-          console.warn('WebGL shader compile warning:', gl.getShaderInfoLog(shader));
-          gl.deleteShader(shader);
-          return null;
+      const blitFs = `
+        precision mediump float;
+        uniform sampler2D u_sceneTex;
+        varying vec2 v_uv;
+        void main() {
+          gl_FragColor = texture2D(u_sceneTex, v_uv);
         }
-        return shader;
-      }
+      `;
 
-      const vs = compile(gl.VERTEX_SHADER, vsSource);
-      const fs = compile(gl.FRAGMENT_SHADER, fsSource);
-      if (!vs || !fs) return null;
+      const glyphVs = `
+        attribute vec2 a_ndcPos;
+        attribute vec2 a_uv;
+        attribute vec4 a_meta; // x: charPhase, y: isTld, z: liftNorm, w: opacity
 
-      const prog = gl.createProgram();
-      gl.attachShader(prog, vs);
-      gl.attachShader(prog, fs);
-      gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-        gl.deleteProgram(prog);
-        return null;
-      }
+        varying vec2 v_uv;
+        varying vec2 v_screenUv;
+        varying vec4 v_meta;
 
-      const buffer = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        void main() {
+          v_uv = a_uv;
+          v_screenUv = a_ndcPos * 0.5 + 0.5;
+          v_meta = a_meta;
+          gl_Position = vec4(a_ndcPos, 0.0, 1.0);
+        }
+      `;
+
+      const glyphFs = `
+        precision highp float;
+
+        uniform sampler2D u_atlas;
+        uniform sampler2D u_sceneTex;
+        uniform vec2 u_resolution;
+        uniform vec2 u_mouse;
+        uniform float u_mouseActive;
+        uniform float u_theme;
+        uniform float u_time;
+        uniform float u_mode; // 0.0 = Soft Physical Drop Shadow, 1.0 = Sculpted 3D Beveled Metal/Glass
+        uniform float u_hasScene;
+
+        varying vec2 v_uv;
+        varying vec2 v_screenUv;
+        varying vec4 v_meta;
+
+        void main() {
+          vec4 glyph = texture2D(u_atlas, v_uv);
+          float opacity = v_meta.w;
+          if (opacity < 0.01) discard;
+
+          // --- PASS 2A: Grounded Soft Contact & Cast Drop Shadow ---
+          if (u_mode < 0.5) {
+            float sh = glyph.a;
+            if (sh < 0.008) discard;
+            float lift = v_meta.z;
+            vec3 darkShCol = vec3(0.008, 0.010, 0.022);
+            vec3 lightShCol = vec3(0.08, 0.09, 0.15);
+            vec3 shCol = mix(darkShCol, lightShCol, u_theme);
+            float shAlpha = sh * opacity * mix(0.62 - lift * 0.16, 0.34 - lift * 0.09, u_theme);
+            gl_FragColor = vec4(shCol, clamp(shAlpha, 0.0, 0.85));
+            return;
+          }
+
+          // --- PASS 2B: Physically-Shaded Sculpted 3D Relief Letters ---
+          float mask = smoothstep(0.02, 0.96, glyph.r);
+          if (mask < 0.005) discard;
+
+          // Multi-scale finite differences on elevation map (G) -> exact 3D curved bevel normals
+          vec2 e1 = vec2(2.4 / 2048.0, 2.4 / 1024.0);
+          vec2 e2 = vec2(6.8 / 2048.0, 6.8 / 1024.0);
+
+          float gL1 = texture2D(u_atlas, v_uv - vec2(e1.x, 0.0)).g;
+          float gR1 = texture2D(u_atlas, v_uv + vec2(e1.x, 0.0)).g;
+          float gU1 = texture2D(u_atlas, v_uv - vec2(0.0, e1.y)).g;
+          float gD1 = texture2D(u_atlas, v_uv + vec2(0.0, e1.y)).g;
+
+          float gL2 = texture2D(u_atlas, v_uv - vec2(e2.x, 0.0)).g;
+          float gR2 = texture2D(u_atlas, v_uv + vec2(e2.x, 0.0)).g;
+          float gU2 = texture2D(u_atlas, v_uv - vec2(0.0, e2.y)).g;
+          float gD2 = texture2D(u_atlas, v_uv + vec2(0.0, e2.y)).g;
+
+          float nx = (gL1 - gR1) * 3.5 + (gL2 - gR2) * 2.2;
+          float ny = (gD1 - gU1) * 3.5 + (gD2 - gU2) * 2.2;
+          vec3 N = normalize(vec3(nx, ny, 0.42));
+
+          float edgeBevel = clamp(1.0 - smoothstep(0.32, 0.92, glyph.b), 0.0, 1.0);
+
+          float aspect = u_resolution.x / max(1.0, u_resolution.y);
+          vec2 pSt = (v_screenUv - 0.5) * vec2(aspect, 1.0);
+          vec2 mSt = (u_mouse - 0.5) * vec2(aspect, 1.0);
+
+          vec3 V = vec3(0.0, 0.0, 1.0);
+          vec3 L_key = normalize(vec3(-0.38, 0.72, 0.78));
+          vec3 L_fill = normalize(vec3(0.55, -0.42, 0.44));
+
+          vec2 dCur = mSt - pSt;
+          float curDist = length(dCur);
+          vec3 L_cur = normalize(vec3(dCur.x * 2.5, dCur.y * 2.5, 0.44));
+          float curAtten = exp(-curDist * 2.2) * u_mouseActive;
+
+          vec3 H_key = normalize(L_key + V);
+          vec3 H_cur = normalize(L_cur + V);
+
+          float diffKey = max(dot(N, L_key), 0.0);
+          float diffFill = max(dot(N, L_fill), 0.0);
+          float specKey = pow(max(dot(N, H_key), 0.0), 46.0);
+          float specSharp = pow(max(dot(N, H_cur), 0.0), 64.0) * curAtten;
+          float specBroad = pow(max(dot(N, H_cur), 0.0), 14.0) * curAtten;
+          float fresnel = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 2.4);
+
+          vec3 bgRefract = vec3(0.0);
+          vec3 bgReflect = vec3(0.0);
+          if (u_hasScene > 0.5) {
+            vec2 refractUv = clamp(v_screenUv - N.xy * 0.036, 0.002, 0.998);
+            vec2 reflectUv = clamp(v_screenUv + reflect(-V, N).xy * 0.16, 0.002, 0.998);
+            bgRefract = texture2D(u_sceneTex, refractUv).rgb;
+            bgReflect = texture2D(u_sceneTex, reflectUv).rgb;
+          }
+
+          float charPhase = v_meta.x;
+          float isTld = v_meta.y;
+          float lift = v_meta.z;
+
+          vec3 rimSpectrum = mix(
+            vec3(0.96, 0.76, 0.48),
+            vec3(0.32, 0.74, 0.98),
+            0.5 + 0.5 * sin(charPhase * 6.283 + u_time * 0.85)
+          );
+
+          // Dark Mode Material: Sculpted Liquid Platinum-Silver + Champagne Gold .com
+          vec3 dSilver = mix(vec3(0.80, 0.82, 0.88), vec3(0.97, 0.96, 0.93), diffKey * 0.82 + diffFill * 0.22);
+          vec3 dGold = mix(vec3(0.74, 0.53, 0.33), vec3(0.97, 0.80, 0.56), diffKey * 0.85 + diffFill * 0.22);
+          vec3 darkLetter = mix(dSilver, dGold, isTld);
+          float dOcc = mix(0.68, 1.06, smoothstep(-0.65, 0.55, N.y * 0.7 + glyph.g * 0.48));
+          darkLetter *= dOcc;
+          if (u_hasScene > 0.5) {
+            darkLetter = mix(darkLetter, darkLetter * 0.62 + bgReflect * 0.90 + bgRefract * 0.22, 0.22 + fresnel * 0.30);
+          }
+          darkLetter += vec3(1.0, 0.98, 0.95) * (specKey * 0.55 + edgeBevel * diffKey * 0.24);
+          darkLetter += mix(vec3(1.0), rimSpectrum, 0.35) * (specSharp * 1.15 + specBroad * 0.26);
+          darkLetter += rimSpectrum * fresnel * (0.32 + curAtten * 0.58 + lift * 0.45);
+
+          // Light Mode Material: Sculpted Obsidian Black-Titanium Chrome + Dark Burnished Bronze .com
+          vec3 lObsidian = mix(vec3(0.032, 0.036, 0.058), vec3(0.115, 0.130, 0.185), diffKey * 0.82 + diffFill * 0.34);
+          vec3 lBronze = mix(vec3(0.18, 0.095, 0.055), vec3(0.42, 0.23, 0.12), diffKey * 0.85 + diffFill * 0.30);
+          vec3 lightLetter = mix(lObsidian, lBronze, isTld);
+          float lOcc = mix(0.74, 1.05, smoothstep(-0.65, 0.55, N.y * 0.7 + glyph.g * 0.48));
+          lightLetter *= lOcc;
+          if (u_hasScene > 0.5) {
+            lightLetter = mix(lightLetter, lightLetter + bgReflect * 0.28, 0.16 + fresnel * 0.45);
+          }
+          lightLetter += vec3(0.96, 0.97, 1.0) * (specKey * 0.78 + specSharp * 1.15 + edgeBevel * diffKey * 0.32);
+          lightLetter += mix(vec3(0.32, 0.34, 0.94), vec3(0.92, 0.55, 0.20), isTld) * fresnel * (0.36 + curAtten * 0.65 + lift * 0.45);
+
+          vec3 col = mix(darkLetter, lightLetter, u_theme);
+          gl_FragColor = vec4(clamp(col, 0.0, 1.0), mask * opacity);
+        }
+      `;
+
+      const bgProg = createProg(quadVs, bgFs);
+      const blitProg = createProg(quadVs, blitFs);
+      const glyphProg = createProg(glyphVs, glyphFs);
+      if (!bgProg || !blitProg || !glyphProg) return null;
+
+      // Quad vertex buffer
+      const quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
       gl.bufferData(
         gl.ARRAY_BUFFER,
         new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
         gl.STATIC_DRAW
       );
 
-      const posLoc = gl.getAttribLocation(prog, 'a_pos');
-      gl.enableVertexAttribArray(posLoc);
-      gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+      // Dynamic batch quad buffer for 22 glyphs (6 verts * 8 floats = 48 floats per glyph)
+      const glyphBuf = gl.createBuffer();
 
-      return {
+      // Upload Multi-Channel Glyph Atlas
+      const atlasTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      function uploadAtlas() {
+        const bytes = buildGlyphAtlasBytes();
+        if (!bytes) return false;
+        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ATLAS_W, ATLAS_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        return true;
+      }
+
+      if (!uploadAtlas()) return null;
+
+      // Scene Framebuffer for Pass 1 fluid background -> Pass 2 live glass refraction & reflection
+      const sceneFbo = gl.createFramebuffer();
+      const sceneTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      const pipeline = {
         gl,
-        prog,
-        locs: {
-          resolution: gl.getUniformLocation(prog, 'u_resolution'),
-          time: gl.getUniformLocation(prog, 'u_time'),
-          theme: gl.getUniformLocation(prog, 'u_theme'),
-          mouse: gl.getUniformLocation(prog, 'u_mouse'),
-          mouseVel: gl.getUniformLocation(prog, 'u_mouseVel'),
-          mouseActive: gl.getUniformLocation(prog, 'u_mouseActive'),
-          trail: gl.getUniformLocation(prog, 'u_trail'),
-          waves: gl.getUniformLocation(prog, 'u_waves')
+        bgProg,
+        blitProg,
+        glyphProg,
+        quadBuf,
+        glyphBuf,
+        atlasTex,
+        sceneFbo,
+        sceneTex,
+        hasFbo: false,
+        uploadAtlas,
+        resizeFbo(w, h) {
+          gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
+          pipeline.hasFbo = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        },
+        bgLocs: {
+          resolution: gl.getUniformLocation(bgProg, 'u_resolution'),
+          time: gl.getUniformLocation(bgProg, 'u_time'),
+          theme: gl.getUniformLocation(bgProg, 'u_theme'),
+          mouse: gl.getUniformLocation(bgProg, 'u_mouse'),
+          mouseVel: gl.getUniformLocation(bgProg, 'u_mouseVel'),
+          mouseActive: gl.getUniformLocation(bgProg, 'u_mouseActive'),
+          trail: gl.getUniformLocation(bgProg, 'u_trail'),
+          waves: gl.getUniformLocation(bgProg, 'u_waves'),
+          posAttr: gl.getAttribLocation(bgProg, 'a_pos')
+        },
+        blitLocs: {
+          sceneTex: gl.getUniformLocation(blitProg, 'u_sceneTex'),
+          posAttr: gl.getAttribLocation(blitProg, 'a_pos')
+        },
+        glyphLocs: {
+          atlas: gl.getUniformLocation(glyphProg, 'u_atlas'),
+          sceneTex: gl.getUniformLocation(glyphProg, 'u_sceneTex'),
+          resolution: gl.getUniformLocation(glyphProg, 'u_resolution'),
+          mouse: gl.getUniformLocation(glyphProg, 'u_mouse'),
+          mouseActive: gl.getUniformLocation(glyphProg, 'u_mouseActive'),
+          theme: gl.getUniformLocation(glyphProg, 'u_theme'),
+          time: gl.getUniformLocation(glyphProg, 'u_time'),
+          mode: gl.getUniformLocation(glyphProg, 'u_mode'),
+          hasScene: gl.getUniformLocation(glyphProg, 'u_hasScene'),
+          ndcPosAttr: gl.getAttribLocation(glyphProg, 'a_ndcPos'),
+          uvAttr: gl.getAttribLocation(glyphProg, 'a_uv'),
+          metaAttr: gl.getAttribLocation(glyphProg, 'a_meta')
         },
         trailData: new Float32Array(12 * 4),
-        wavesData: new Float32Array(4 * 4)
+        wavesData: new Float32Array(4 * 4),
+        shadowVerts: new Float32Array(rawText.length * 6 * 8),
+        letterVerts: new Float32Array(rawText.length * 6 * 8)
       };
+
+      return pipeline;
     }
 
-    const webgl = initWebGLShader(shaderCanvas);
+    const webgl = initWebGLPipeline(shaderCanvas);
+    if (webgl) {
+      stage.classList.add('webgl-type-active');
+    }
 
     let palette = getThemePalette();
     let currentThemeMix = palette.targetThemeMix;
@@ -1131,6 +1518,7 @@
         shaderCanvas.height = Math.max(1, Math.floor(vh * dpr));
         if (webgl) {
           webgl.gl.viewport(0, 0, shaderCanvas.width, shaderCanvas.height);
+          webgl.resizeFbo(shaderCanvas.width, shaderCanvas.height);
         }
       }
 
@@ -1142,7 +1530,7 @@
 
       const targetFilaments = prefersReducedMotion
         ? 18
-        : Math.max(48, Math.min(96, Math.floor((vw * vh) / 17000)));
+        : Math.max(48, Math.min(92, Math.floor((vw * vh) / 18000)));
 
       if (filaments.length < targetFilaments) {
         while (filaments.length < targetFilaments) filaments.push(createFilament(true));
@@ -1155,7 +1543,10 @@
 
     resizeCanvases();
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(measureCharPositions);
+      document.fonts.ready.then(() => {
+        if (webgl) webgl.uploadAtlas();
+        measureCharPositions();
+      });
     }
 
     let resizeRaf = null;
@@ -1258,7 +1649,50 @@
     let time = 0;
     let rafId = null;
 
-    function updateBackground() {
+    function writeQuadToBuffer(buf, quadIdx, centerX, centerY, quadSize, rotDeg, u0, v0, u1, v1, charPhase, isTld, liftNorm, opacity) {
+      const half = quadSize * 0.5;
+      const rad = (rotDeg * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+
+      function toNdcX(px) { return (px / vw) * 2.0 - 1.0; }
+      function toNdcY(py) { return 1.0 - (py / vh) * 2.0; }
+
+      function cornerNdc(lx, ly) {
+        const rx = lx * cosR - ly * sinR;
+        const ry = lx * sinR + ly * cosR;
+        return [toNdcX(centerX + rx), toNdcY(centerY + ry)];
+      }
+
+      const pTL = cornerNdc(-half, -half);
+      const pTR = cornerNdc(half, -half);
+      const pBL = cornerNdc(-half, half);
+      const pBR = cornerNdc(half, half);
+
+      const verts = [
+        pBL[0], pBL[1], u0, v1,
+        pBR[0], pBR[1], u1, v1,
+        pTL[0], pTL[1], u0, v0,
+        pTL[0], pTL[1], u0, v0,
+        pBR[0], pBR[1], u1, v1,
+        pTR[0], pTR[1], u1, v0
+      ];
+
+      let base = quadIdx * 6 * 8;
+      for (let v = 0; v < 6; v++) {
+        const s = v * 4;
+        buf[base++] = verts[s];
+        buf[base++] = verts[s + 1];
+        buf[base++] = verts[s + 2];
+        buf[base++] = verts[s + 3];
+        buf[base++] = charPhase;
+        buf[base++] = isTld;
+        buf[base++] = liftNorm;
+        buf[base++] = opacity;
+      }
+    }
+
+    function updateSceneAndPhysics(now) {
       pointer.prevX = pointer.x;
       pointer.prevY = pointer.y;
       pointer.x = lerp(pointer.x, pointer.rawX, 0.22);
@@ -1273,7 +1707,6 @@
       stage.style.setProperty('--cy-px', pointer.y.toFixed(1) + 'px');
       stage.style.setProperty('--halo-opacity', pointer.haloOpacity.toFixed(3));
 
-      // Record smooth fluid wake stamps
       if (pointer.active && !prefersReducedMotion && speed > 0.5) {
         trail.push({ x: pointer.x, y: pointer.y, life: 1.0, speed: Math.min(1, speed / 30) });
         if (trail.length > 12) trail.shift();
@@ -1303,16 +1736,91 @@
         if (sw.alpha <= 0.01) shockwaves.splice(i, 1);
       }
 
-      // 1. Render Full-Res WebGL Domain-Warped Liquid Silk Shader
+      // --- Update Per-Letter Spring Physics ---
+      const effectRadius = Math.max(135, Math.min(230, vw * 0.24));
+      const cyclePos = ((time * 11) % (charStates.length + 34)) - 7;
+
+      for (let i = 0; i < charStates.length; i++) {
+        const c = charStates[i];
+
+        if (!prefersReducedMotion) {
+          if (now < c.startAt) {
+            c.opacity = 0;
+            continue;
+          }
+          c.opacity = lerp(c.opacity, 1, 0.22);
+
+          if (now < c.scrambleUntil) {
+            if (now >= c.nextSwap) {
+              c.activeGlyph = randomGlyphFor(c.orig);
+              c.nextSwap = now + 38;
+            }
+            c.glow = Math.max(c.glow, 0.92);
+          } else {
+            c.activeGlyph = c.orig;
+          }
+        } else {
+          c.activeGlyph = c.orig;
+          c.opacity = 1;
+        }
+
+        const gleamDist = Math.abs(i - cyclePos);
+        const gleam = prefersReducedMotion ? 0 : Math.max(0, 1 - gleamDist / 3.2);
+        const ambientFloat = prefersReducedMotion ? 0 : Math.sin(time * 2.0 - i * 0.32) * 1.15;
+
+        let inf = 0;
+        let dx = 0;
+        let dy = 0;
+        let dist = 9999;
+
+        if (pointer.active && !prefersReducedMotion) {
+          dx = c.cx - pointer.x;
+          dy = c.cy - pointer.y;
+          dist = Math.hypot(dx, dy);
+          if (dist < effectRadius) {
+            const rawInf = 1 - dist / effectRadius;
+            inf = rawInf * rawInf * (3 - 2 * rawInf);
+          }
+        }
+
+        const targetY = ambientFloat - inf * 16 - gleam * 2.0;
+        const targetX = dist > 0.5 && inf > 0 ? (dx / dist) * inf * 4.8 : 0;
+        const targetScale = 1 + inf * 0.15 + gleam * 0.03;
+        const targetRotZ = inf > 0 ? (dx / effectRadius) * inf * 3.8 : 0;
+
+        c.vx = (c.vx + (targetX - c.x) * 0.18) * 0.72;
+        c.vy = (c.vy + (targetY - c.y) * 0.18) * 0.72;
+        c.x += c.vx;
+        c.y += c.vy;
+
+        c.scale = lerp(c.scale, targetScale, 0.2);
+        c.rotZ = lerp(c.rotZ, targetRotZ, 0.18);
+        c.glow = lerp(c.glow, Math.max(inf, gleam * 0.5), 0.16);
+      }
+
+      // --- WebGL 2-Pass Rendering: Pass 1 (Liquid Background) -> Pass 2 (Drop Shadows + Physical 3D Letters) ---
       if (webgl) {
-        const { gl, prog, locs, trailData, wavesData } = webgl;
-        gl.useProgram(prog);
-        gl.uniform2f(locs.resolution, shaderCanvas.width, shaderCanvas.height);
-        gl.uniform1f(locs.time, prefersReducedMotion ? 0.0 : time);
-        gl.uniform1f(locs.theme, currentThemeMix);
-        gl.uniform2f(locs.mouse, pointer.x / Math.max(1, vw), 1.0 - pointer.y / Math.max(1, vh));
-        gl.uniform2f(locs.mouseVel, pointer.vx / Math.max(1, vw), -pointer.vy / Math.max(1, vh));
-        gl.uniform1f(locs.mouseActive, pointer.haloOpacity);
+        const { gl, bgProg, blitProg, glyphProg, quadBuf, glyphBuf, atlasTex, sceneFbo, sceneTex, hasFbo, bgLocs, blitLocs, glyphLocs, trailData, wavesData, shadowVerts, letterVerts } = webgl;
+
+        gl.disable(gl.BLEND);
+        // Unbind sceneTex before attaching sceneFbo to avoid WebGL texture feedback loops
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, hasFbo ? sceneFbo : null);
+        gl.useProgram(bgProg);
+        gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+        gl.enableVertexAttribArray(bgLocs.posAttr);
+        gl.vertexAttribPointer(bgLocs.posAttr, 2, gl.FLOAT, false, 0, 0);
+
+        gl.uniform2f(bgLocs.resolution, shaderCanvas.width, shaderCanvas.height);
+        gl.uniform1f(bgLocs.time, prefersReducedMotion ? 0.0 : time);
+        gl.uniform1f(bgLocs.theme, currentThemeMix);
+        gl.uniform2f(bgLocs.mouse, pointer.x / Math.max(1, vw), 1.0 - pointer.y / Math.max(1, vh));
+        gl.uniform2f(bgLocs.mouseVel, pointer.vx / Math.max(1, vw), -pointer.vy / Math.max(1, vh));
+        gl.uniform1f(bgLocs.mouseActive, pointer.haloOpacity);
 
         trailData.fill(0);
         for (let i = 0; i < Math.min(12, trail.length); i++) {
@@ -1322,7 +1830,7 @@
           trailData[i * 4 + 2] = tp.life;
           trailData[i * 4 + 3] = tp.speed;
         }
-        gl.uniform4fv(locs.trail, trailData);
+        gl.uniform4fv(bgLocs.trail, trailData);
 
         wavesData.fill(0);
         const minDim = Math.max(1, Math.min(vw, vh));
@@ -1333,16 +1841,129 @@
           wavesData[i * 4 + 2] = sw.radius / minDim;
           wavesData[i * 4 + 3] = sw.alpha;
         }
-        gl.uniform4fv(locs.waves, wavesData);
-
+        gl.uniform4fv(bgLocs.waves, wavesData);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+        if (hasFbo) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.useProgram(blitProg);
+          gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+          gl.enableVertexAttribArray(blitLocs.posAttr);
+          gl.vertexAttribPointer(blitLocs.posAttr, 2, gl.FLOAT, false, 0, 0);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+          gl.uniform1i(blitLocs.sceneTex, 0);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        }
+
+        // Prepare batch vertices for Soft Shadows & Physical 3D Letters
+        const scaleFactor = domFontSize / ATLAS_FONT_SIZE;
+        const baseQuadSize = CELL_SIZE * scaleFactor;
+        const baselineShiftPx = (CELL_BASELINE_OFFSET - CELL_SIZE * 0.5) * scaleFactor;
+        const du = CELL_SIZE / ATLAS_W;
+        const dv = CELL_SIZE / ATLAS_H;
+        const padU = 2.0 / ATLAS_W;
+        const padV = 2.0 / ATLAS_H;
+
+        for (let i = 0; i < charStates.length; i++) {
+          const c = charStates[i];
+          const slot = glyphMap.get(c.activeGlyph) || glyphMap.get(c.orig);
+          const u0 = slot.col * du + padU;
+          const v0 = slot.row * dv + padV;
+          const u1 = (slot.col + 1) * du - padU;
+          const v1 = (slot.row + 1) * dv - padV;
+
+          const qCenterX = c.cx + c.x;
+          const qCenterY = baselineY - baselineShiftPx + c.y;
+          const qSize = baseQuadSize * c.scale;
+          const liftNorm = Math.min(1.0, Math.max(0.0, (-c.y) / 20.0 + c.glow * 0.35));
+
+          // Cast shadow shifts away from cursor spotlight + drops slightly farther down when levitating
+          const lightShiftX = pointer.active ? (c.cx - pointer.x) * 0.032 * pointer.haloOpacity : 3.5;
+          const lightShiftY = pointer.active ? (c.cy - pointer.y) * 0.032 * pointer.haloOpacity : 5.5;
+          const shCenterX = qCenterX + 4.5 + lightShiftX + liftNorm * 3.0;
+          const shCenterY = qCenterY + 6.5 + lightShiftY + liftNorm * 12.0;
+          const shSize = qSize * (1.01 + liftNorm * 0.05);
+
+          writeQuadToBuffer(
+            shadowVerts, i, shCenterX, shCenterY, shSize, c.rotZ,
+            u0, v0, u1, v1, i / charStates.length, c.isTld ? 1.0 : 0.0, liftNorm, c.opacity
+          );
+          writeQuadToBuffer(
+            letterVerts, i, qCenterX, qCenterY, qSize, c.rotZ,
+            u0, v0, u1, v1, i / charStates.length, c.isTld ? 1.0 : 0.0, Math.max(liftNorm, c.glow), c.opacity
+          );
+        }
+
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.useProgram(glyphProg);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+        gl.uniform1i(glyphLocs.atlas, 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+        gl.uniform1i(glyphLocs.sceneTex, 1);
+
+        gl.uniform2f(glyphLocs.resolution, shaderCanvas.width, shaderCanvas.height);
+        gl.uniform2f(glyphLocs.mouse, pointer.x / Math.max(1, vw), 1.0 - pointer.y / Math.max(1, vh));
+        gl.uniform1f(glyphLocs.mouseActive, pointer.haloOpacity);
+        gl.uniform1f(glyphLocs.theme, currentThemeMix);
+        gl.uniform1f(glyphLocs.time, prefersReducedMotion ? 0.0 : time);
+        gl.uniform1f(glyphLocs.hasScene, hasFbo ? 1.0 : 0.0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, glyphBuf);
+        const stride = 8 * 4;
+        gl.enableVertexAttribArray(glyphLocs.ndcPosAttr);
+        gl.vertexAttribPointer(glyphLocs.ndcPosAttr, 2, gl.FLOAT, false, stride, 0);
+        gl.enableVertexAttribArray(glyphLocs.uvAttr);
+        gl.vertexAttribPointer(glyphLocs.uvAttr, 2, gl.FLOAT, false, stride, 2 * 4);
+        gl.enableVertexAttribArray(glyphLocs.metaAttr);
+        gl.vertexAttribPointer(glyphLocs.metaAttr, 4, gl.FLOAT, false, stride, 4 * 4);
+
+        // Pass 2A: Grounded Cast Shadows
+        gl.uniform1f(glyphLocs.mode, 0.0);
+        gl.bufferData(gl.ARRAY_BUFFER, shadowVerts, gl.DYNAMIC_DRAW);
+        gl.drawArrays(gl.TRIANGLES, 0, charStates.length * 6);
+
+        // Pass 2B: Physical 3D Beveled Sculpted Letters
+        gl.uniform1f(glyphLocs.mode, 1.0);
+        gl.bufferData(gl.ARRAY_BUFFER, letterVerts, gl.DYNAMIC_DRAW);
+        gl.drawArrays(gl.TRIANGLES, 0, charStates.length * 6);
+
+        gl.disableVertexAttribArray(glyphLocs.uvAttr);
+        gl.disableVertexAttribArray(glyphLocs.metaAttr);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.disable(gl.BLEND);
+      } else {
+        // Clean CSS gradient fallback if WebGL isn't available
+        for (let i = 0; i < charStates.length; i++) {
+          const c = charStates[i];
+          c.span.textContent = c.activeGlyph;
+          c.span.style.opacity = c.opacity.toFixed(3);
+          c.span.style.transform = `translate3d(${c.x.toFixed(2)}px, ${c.y.toFixed(2)}px, 0) scale(${c.scale.toFixed(3)}) rotate(${c.rotZ.toFixed(2)}deg)`;
+          const base = c.isTld ? palette.tldRgb : palette.baseRgb;
+          const accent = sampleSpectrum(palette.accentStops, i / charStates.length - time * 0.11);
+          const col = mixRgb(base, accent, Math.min(1, c.glow));
+          c.span.style.backgroundImage = `linear-gradient(135deg, ${rgbStr(col)}, ${rgbStr(base)})`;
+        }
       }
 
-      // 2. Render HD Smooth Curl-Flow Silk Filaments (Zero Polygons / Zero Constellations)
+      // --- Silk Curl Filaments Flowing Around the 3D Word (Zero Polygons) ---
       if (!ribbonCtx) return;
       ribbonCtx.clearRect(0, 0, vw, vh);
 
       const mouseRadius = Math.max(170, Math.min(260, vw * 0.22));
+      const boxPadX = 28;
+      const boxPadY = 24;
+      const boxCx = (brandBounds.left + brandBounds.right) * 0.5;
+      const boxCy = (brandBounds.top + brandBounds.bottom) * 0.5;
+      const boxHalfW = Math.max(60, (brandBounds.right - brandBounds.left) * 0.5 + boxPadX);
+      const boxHalfH = Math.max(24, (brandBounds.bottom - brandBounds.top) * 0.5 + boxPadY);
+
       for (let i = 0; i < filaments.length; i++) {
         const f = filaments[i];
 
@@ -1375,6 +1996,16 @@
           }
         } else {
           f.energy *= 0.94;
+        }
+
+        // Deflect streamlines smoothly around the physical hero typography zone
+        const ndx = (f.x - boxCx) / boxHalfW;
+        const ndy = (f.y - boxCy) / boxHalfH;
+        const boxDist = Math.hypot(ndx, ndy);
+        if (boxDist < 1.25 && boxDist > 0.01) {
+          const deflect = (1.25 - boxDist) * 0.28;
+          f.vx += (ndx / boxDist) * deflect;
+          f.vy += (ndy / boxDist) * deflect;
         }
 
         for (let s = 0; s < shockwaves.length; s++) {
@@ -1414,9 +2045,12 @@
           if (f.pts.length > f.maxLen) f.pts.shift();
         }
 
+        // Fade streamlines gracefully if any pass across the text box so typography stays crystal clear
+        const fadeNearWord = boxDist < 1.0 ? Math.max(0.08, boxDist * boxDist * 0.5) : 1.0;
+
         if (f.pts.length >= 3) {
           const rgb = palette.filamentStops[f.colorIdx];
-          const alpha = Math.min(0.85, palette.filamentAlpha + f.energy * palette.filamentBoostAlpha);
+          const alpha = Math.min(0.85, palette.filamentAlpha + f.energy * palette.filamentBoostAlpha) * fadeNearWord;
 
           ribbonCtx.lineCap = 'round';
           ribbonCtx.lineJoin = 'round';
@@ -1441,7 +2075,6 @@
         }
       }
 
-      // Crisp optical velocity micro-sparks near active cursor sweep
       for (let i = sparks.length - 1; i >= 0; i--) {
         const sp = sparks[i];
         sp.x += sp.vx;
@@ -1461,110 +2094,13 @@
       }
     }
 
-    function updateLetters(now) {
-      const effectRadius = Math.max(135, Math.min(230, vw * 0.24));
-      const cyclePos = ((time * 12) % (charStates.length + 34)) - 7;
-
-      for (let i = 0; i < charStates.length; i++) {
-        const c = charStates[i];
-
-        if (!prefersReducedMotion) {
-          if (now < c.startAt) {
-            c.span.style.opacity = '0';
-            c.glowSpan.style.opacity = '0';
-            continue;
-          }
-
-          c.opacity = lerp(c.opacity, 1, 0.22);
-
-          if (now < c.scrambleUntil) {
-            if (now >= c.nextSwap) {
-              const glyph = randomGlyphFor(c.orig);
-              c.span.textContent = glyph;
-              c.glowSpan.textContent = glyph;
-              c.nextSwap = now + 38;
-            }
-            c.glow = Math.max(c.glow, 0.92);
-          } else if (c.span.textContent !== c.orig) {
-            c.span.textContent = c.orig;
-            c.glowSpan.textContent = c.orig;
-          }
-        }
-
-        const gleamDist = Math.abs(i - cyclePos);
-        const gleam = prefersReducedMotion ? 0 : Math.max(0, 1 - gleamDist / 3.2);
-        const ambientFloat = prefersReducedMotion ? 0 : Math.sin(time * 2.0 - i * 0.32) * 1.25;
-
-        let inf = 0;
-        let dx = 0;
-        let dy = 0;
-        let dist = 9999;
-
-        if (pointer.active && !prefersReducedMotion) {
-          dx = c.cx - pointer.x;
-          dy = c.cy - pointer.y;
-          dist = Math.hypot(dx, dy);
-          if (dist < effectRadius) {
-            const rawInf = 1 - dist / effectRadius;
-            inf = rawInf * rawInf * (3 - 2 * rawInf);
-          }
-        }
-
-        // Crisp 2D spring displacement (avoids 3D CSS bitmap blur on high-DPI text)
-        const targetY = ambientFloat - inf * 16 - gleam * 2.2;
-        const targetX = dist > 0.5 && inf > 0 ? (dx / dist) * inf * 5.2 : 0;
-        const targetScale = 1 + inf * 0.16 + gleam * 0.035;
-        const targetRotZ = inf > 0 ? (dx / effectRadius) * inf * 4.2 : 0;
-
-        c.vx = (c.vx + (targetX - c.x) * 0.18) * 0.72;
-        c.vy = (c.vy + (targetY - c.y) * 0.18) * 0.72;
-        c.x += c.vx;
-        c.y += c.vy;
-
-        c.scale = lerp(c.scale, targetScale, 0.2);
-        c.rotZ = lerp(c.rotZ, targetRotZ, 0.18);
-        c.glow = lerp(c.glow, Math.max(inf, gleam * 0.5), 0.16);
-
-        const basePrimary = c.isTld ? palette.tldRgb : palette.baseRgb;
-        const baseSecondary = c.isTld ? palette.tldSecondaryRgb : palette.baseSecondaryRgb;
-        const accent = sampleSpectrum(palette.accentStops, i / charStates.length - time * 0.11);
-        const intensity = Math.min(1, Math.max(inf * 1.05, c.glow));
-
-        // Dynamic light angle pointing specular highlight toward cursor
-        const lightAngle = inf > 0.04
-          ? Math.round((Math.atan2(pointer.y - c.cy, pointer.x - c.cx) * 180) / Math.PI + 90)
-          : 132;
-
-        const cTop = mixRgb(basePrimary, palette.specularRgb, intensity * 0.45);
-        const cMid = mixRgb(basePrimary, accent, Math.min(1, intensity * 1.15));
-        const cBot = mixRgb(baseSecondary, accent, intensity * 0.85);
-
-        const transformStr =
-          `translate3d(${c.x.toFixed(2)}px, ${c.y.toFixed(2)}px, 0) ` +
-          `scale(${c.scale.toFixed(3)}) ` +
-          `rotate(${c.rotZ.toFixed(2)}deg)`;
-
-        c.span.style.opacity = c.opacity.toFixed(3);
-        c.span.style.transform = transformStr;
-        c.span.style.backgroundImage = `linear-gradient(${lightAngle}deg, ${rgbStr(cTop)} 0%, ${rgbStr(cMid)} 52%, ${rgbStr(cBot)} 100%)`;
-
-        c.glowSpan.style.transform = transformStr;
-        c.glowSpan.style.color = rgbStr(accent);
-        const haloAlpha = palette.isLight
-          ? intensity * 0.28
-          : intensity * 0.56;
-        c.glowSpan.style.opacity = (intensity > 0.04 ? haloAlpha : 0).toFixed(3);
-      }
-    }
-
     function frame(now) {
       if (document.hidden) {
         rafId = null;
         return;
       }
       time += 0.016;
-      updateBackground();
-      updateLetters(now);
+      updateSceneAndPhysics(now);
       rafId = requestAnimationFrame(frame);
     }
 
