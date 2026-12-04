@@ -864,12 +864,39 @@
         if (aByte > 4 && aByte < 251 && Math.abs(sd) < 1.15) {
           sd = (aByte / 255.0) - 0.5;
         }
+        distOut[i] = sd;
+      }
+
+      // Separable binomial pre-filter removes binary integer-grid staircase notches along diagonal bevels
+      for (let y = 0; y < texH; y++) {
+        const row = y * texW;
+        distIn[row] = distOut[row];
+        distIn[row + texW - 1] = distOut[row + texW - 1];
+        for (let x = 1; x < texW - 1; x++) {
+          const idx = row + x;
+          distIn[idx] = distOut[idx - 1] * 0.22 + distOut[idx] * 0.56 + distOut[idx + 1] * 0.22;
+        }
+      }
+      for (let x = 0; x < texW; x++) {
+        distOut[x] = distIn[x];
+        distOut[(texH - 1) * texW + x] = distIn[(texH - 1) * texW + x];
+      }
+      for (let y = 1; y < texH - 1; y++) {
+        const row = y * texW;
+        for (let x = 0; x < texW; x++) {
+          const idx = row + x;
+          distOut[idx] = distIn[idx - texW] * 0.22 + distIn[idx] * 0.56 + distIn[idx + texW] * 0.22;
+        }
+      }
+
+      for (let i = 0; i < N; i++) {
+        const sd = distOut[i];
         const sdfWide = Math.min(1.0, Math.max(0.0, 0.5 + sd / (maxSdfDist * 2.0)));
         const sdfFine = Math.min(1.0, Math.max(0.0, 0.5 + sd / (maxFineDist * 2.0)));
         const gi = i * 4;
         out[gi] = Math.round(sdfWide * 255);
         out[gi + 1] = Math.round(sdfFine * 255);
-        out[gi + 2] = aByte;
+        out[gi + 2] = alpha[i];
         out[gi + 3] = 255;
       }
 
@@ -1172,9 +1199,9 @@
           vec3 dF0 = mix(vec3(0.66, 0.68, 0.72), vec3(0.92, 0.70, 0.34), isTld);
           vec3 dDiff = mix(vec3(0.068, 0.072, 0.080), vec3(0.105, 0.072, 0.030), isTld);
 
-          vec3 lF0 = mix(vec3(0.24, 0.26, 0.29), vec3(0.86, 0.63, 0.29), isTld);
-          vec3 lDiff = mix(vec3(0.028, 0.030, 0.035), vec3(0.092, 0.060, 0.022), isTld);
-          lF0 = mix(lF0, mix(vec3(0.72, 0.75, 0.79), vec3(0.94, 0.73, 0.38), isTld), bevelEdge * 0.65);
+          vec3 lF0 = mix(vec3(0.18, 0.20, 0.23), vec3(0.88, 0.65, 0.29), isTld);
+          vec3 lDiff = mix(vec3(0.020, 0.022, 0.027), vec3(0.095, 0.062, 0.022), isTld);
+          lF0 = mix(lF0, mix(vec3(0.76, 0.79, 0.83), vec3(0.95, 0.74, 0.38), isTld), bevelEdge * 0.68);
 
           vec3 F0 = mix(dF0, lF0, u_theme);
           vec3 diffBase = mix(dDiff, lDiff, u_theme);
@@ -1273,9 +1300,9 @@
           vec3 dDiff = mix(vec3(0.068, 0.072, 0.080), vec3(0.105, 0.072, 0.030), isTld);
 
           // Light Mode: Gunmetal PVD Steel + Gleaming Silver Chrome Chamfers + 18K Brushed Gold .com
-          vec3 lF0 = mix(vec3(0.24, 0.26, 0.29), vec3(0.86, 0.63, 0.29), isTld);
-          vec3 lDiff = mix(vec3(0.028, 0.030, 0.035), vec3(0.092, 0.060, 0.022), isTld);
-          lF0 = mix(lF0, mix(vec3(0.72, 0.75, 0.79), vec3(0.94, 0.73, 0.38), isTld), bevelEdge * 0.65);
+          vec3 lF0 = mix(vec3(0.18, 0.20, 0.23), vec3(0.88, 0.65, 0.29), isTld);
+          vec3 lDiff = mix(vec3(0.020, 0.022, 0.027), vec3(0.095, 0.062, 0.022), isTld);
+          lF0 = mix(lF0, mix(vec3(0.76, 0.79, 0.83), vec3(0.95, 0.74, 0.38), isTld), bevelEdge * 0.68);
 
           vec3 F0 = mix(dF0, lF0, u_theme);
           vec3 diffBase = mix(dDiff, lDiff, u_theme);
@@ -1340,9 +1367,9 @@
 
           if (abs(pWall.x) < u_wordSize.x * 0.60 && abs(pWall.y - u_centerY) < u_wordSize.y * 0.80) {
             float perimeterDist = evalWordSDFFast(vec3(pWall.xy, -0.036));
-            contactAO = mix(0.28, 1.0, smoothstep(0.0, 0.028, perimeterDist));
+            contactAO = mix(0.26, 1.0, smoothstep(0.0, 0.016, perimeterDist));
 
-            shKey = calcWallShadow(pWall + vec3(0.0, 0.0, 0.003), L_key, boxMin, boxMax, 7.8, 20);
+            shKey = calcWallShadow(pWall + vec3(0.0, 0.0, 0.003), L_key, boxMin, boxMax, 8.2, 20);
             if (curAtten > 0.02) {
               vec3 locCurDir = normalize(vec3(L_cur.xy * 1.4 - pWall.xy * 0.35, L_cur.z));
               shCur = calcWallShadow(pWall + vec3(0.0, 0.0, 0.003), locCurDir, boxMin, boxMax, 6.2, 14);
@@ -1402,7 +1429,7 @@
 
         vec3 renderCameraRay(vec3 ro, vec3 rd, vec3 L_key, vec3 L_fill, vec3 L_rim, vec3 L_cur, float curAtten, float strobe, vec3 boxMin, vec3 boxMax) {
           float wallZ = -0.038;
-          float tWall = rd.z < -0.0005 ? (wallZ - ro.z) / rd.z : 12.0;
+          float tWall = rd.z < -0.0005 ? (wallZ - ro.z) / rd.z : 30.0;
           vec3 pWall = ro + rd * tWall;
           vec3 bgCol = shadeBackingWall(pWall, rd, L_key, L_fill, L_rim, L_cur, curAtten, strobe, boxMin, boxMax);
 
@@ -1414,23 +1441,23 @@
             vec3 bestPos = ro + rd * t;
             bool hitWord = false;
 
-            for (int step = 0; step < 54; step++) {
+            for (int step = 0; step < 60; step++) {
               vec3 p = ro + rd * t;
               float d = evalWordSDFFast(p);
               if (d < 0.0045) d = evalWordSDFCubic(p);
               if (d < minD) { minD = d; bestPos = p; }
-              if (d < 0.00018) { bestPos = p; hitWord = true; break; }
-              t += max(d * 0.94, 0.00028);
+              if (d < 0.00014) { bestPos = p; hitWord = true; break; }
+              t += max(d * 0.86, 0.00008);
               if (t > tEnd) break;
             }
 
-            if (hitWord || minD < 0.0014) {
-              // Exact Newton projection onto zero isosurface for ultra-clean HD edges
+            if (hitWord || minD < 0.0012) {
+              // Exact damped Newton projection onto zero isosurface for ultra-clean HD edges
               vec3 N0 = calcWordNormal(bestPos);
-              bestPos -= N0 * evalWordSDFCubic(bestPos);
+              bestPos -= N0 * clamp(evalWordSDFCubic(bestPos), -0.002, 0.002);
               vec3 N = calcWordNormal(bestPos);
               vec3 metalCol = shadeMetalWord(bestPos, N, rd, L_key, L_fill, L_rim, L_cur, curAtten, strobe, boxMin, boxMax);
-              float cov = hitWord ? 1.0 : smoothstep(0.0014, 0.00010, minD);
+              float cov = hitWord ? 1.0 : smoothstep(0.0012, 0.00008, minD);
               return mix(bgCol, metalCol, cov);
             }
           }
@@ -1761,9 +1788,10 @@
 
       const aspect = vw / Math.max(1, vh);
       const wordSpan = studio ? studio.state.wordSpanW : 2.12;
-      const widthFill = aspect < 1.0 ? 0.88 : 0.72;
-      const fitDist = wordSpan / (2.0 * 0.40 * Math.max(0.42, aspect) * widthFill);
-      const camDist = Math.max(1.78, fitDist) - pointer.pressMix * 0.18;
+      const widthFill = aspect < 1.0 ? 0.82 : 0.68;
+      // Full visible world width at z=0 is aspect * fovScale (0.40) * camDist
+      const fitDist = (wordSpan * 1.05) / (aspect * 0.40 * widthFill);
+      const camDist = Math.max(3.6, fitDist) - pointer.pressMix * 0.24;
 
       if (studio) {
         const { gl, prog, wordTex, state, locs } = studio;
