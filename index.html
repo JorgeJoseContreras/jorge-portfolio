@@ -54,17 +54,12 @@
   <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
   <!-- Minimal Interactive Holding Screen -->
   <main class="minimal-landing-container" id="minimalHoldingScreen">
-    <div class="bg-aurora-layer" aria-hidden="true">
-      <div class="aurora-orb aurora-orb-1"></div>
-      <div class="aurora-orb aurora-orb-2"></div>
-      <div class="aurora-orb aurora-orb-3"></div>
-    </div>
-    <div class="bg-grid-layer" aria-hidden="true"></div>
+    <canvas id="shaderBgCanvas" class="shader-bg-canvas" aria-hidden="true"></canvas>
     <canvas id="interactiveBgCanvas" class="interactive-bg-canvas" aria-hidden="true"></canvas>
     <div class="bg-cursor-halo" aria-hidden="true"></div>
 
@@ -340,6 +335,6 @@
   </div>
   <!-- END PRESERVED SITE CONTENT -->
 
-  <script src="script.js?v=17"></script>
+  <script src="script.js?v=18"></script>
 </body>
 </html>

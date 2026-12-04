@@ -1353,125 +1353,26 @@ html.resume-checking body.resume-page {
   overflow: hidden;
   touch-action: none;
   text-align: center;
-  background: radial-gradient(ellipse 95% 85% at 50% 45%, #121626 0%, #090b12 58%, #05060a 100%);
+  background-color: #06070c;
   isolation: isolate;
 }
 
 [data-theme="light"] .minimal-landing-container {
-  background: radial-gradient(ellipse 95% 85% at 50% 45%, #fefdfb 0%, #f4f1ea 60%, #e9e4da 100%);
+  background-color: #f7f4ed;
 }
 
-/* Layer 1: Morphing Aurora Orbs with Mouse Parallax */
-.bg-aurora-layer {
+/* Layer 1: Full-Res WebGL Liquid Fluid & Caustic Shader */
+.shader-bg-canvas {
   position: absolute;
-  inset: -12%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
   pointer-events: none;
   z-index: 0;
-  transform: translate3d(calc(var(--mx-norm, 0) * -42px), calc(var(--my-norm, 0) * -32px), 0);
-  will-change: transform;
 }
 
-.aurora-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(85px);
-  will-change: transform;
-  opacity: 0.78;
-}
-
-.aurora-orb-1 {
-  width: 48vmax;
-  height: 48vmax;
-  top: -12%;
-  left: -8%;
-  background: radial-gradient(circle, rgba(212, 163, 115, 0.28) 0%, rgba(245, 158, 11, 0.09) 48%, transparent 74%);
-  animation: auroraDrift1 19s ease-in-out infinite alternate;
-}
-
-.aurora-orb-2 {
-  width: 52vmax;
-  height: 52vmax;
-  bottom: -16%;
-  right: -10%;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.30) 0%, rgba(139, 92, 246, 0.10) 48%, transparent 74%);
-  animation: auroraDrift2 23s ease-in-out infinite alternate;
-}
-
-.aurora-orb-3 {
-  width: 42vmax;
-  height: 42vmax;
-  top: 28%;
-  left: 34%;
-  background: radial-gradient(circle, rgba(14, 165, 233, 0.22) 0%, rgba(20, 184, 166, 0.08) 46%, transparent 74%);
-  animation: auroraDrift3 17s ease-in-out infinite alternate;
-}
-
-[data-theme="light"] .aurora-orb {
-  filter: blur(80px);
-  opacity: 0.92;
-}
-
-[data-theme="light"] .aurora-orb-1 {
-  background: radial-gradient(circle, rgba(234, 140, 62, 0.24) 0%, rgba(217, 119, 6, 0.08) 50%, transparent 74%);
-}
-
-[data-theme="light"] .aurora-orb-2 {
-  background: radial-gradient(circle, rgba(79, 70, 229, 0.20) 0%, rgba(124, 58, 237, 0.08) 50%, transparent 74%);
-}
-
-[data-theme="light"] .aurora-orb-3 {
-  background: radial-gradient(circle, rgba(14, 165, 233, 0.19) 0%, rgba(6, 182, 212, 0.07) 50%, transparent 74%);
-}
-
-@keyframes auroraDrift1 {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(8vw, 6vh, 0) scale(1.1); }
-  100% { transform: translate3d(14vw, -4vh, 0) scale(0.95); }
-}
-
-@keyframes auroraDrift2 {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(-9vw, -5vh, 0) scale(1.08); }
-  100% { transform: translate3d(-14vw, 5vh, 0) scale(0.96); }
-}
-
-@keyframes auroraDrift3 {
-  0% { transform: translate3d(-4vw, 3vh, 0) scale(0.95); }
-  50% { transform: translate3d(6vw, -7vh, 0) scale(1.12); }
-  100% { transform: translate3d(-6vw, -3vh, 0) scale(1.02); }
-}
-
-/* Layer 2: Precision Micro-Dot Grid Illuminated by Cursor */
-.bg-grid-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.075) 1px, transparent 1px);
-  background-size: 26px 26px;
-}
-
-.bg-grid-layer::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(circle, rgba(212, 163, 115, 0.48) 1.3px, transparent 1.3px);
-  background-size: 26px 26px;
-  opacity: var(--halo-opacity, 0);
-  -webkit-mask-image: radial-gradient(320px circle at var(--cx, 50%) var(--cy, 50%), rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.4) 48%, rgba(0, 0, 0, 0) 78%);
-  mask-image: radial-gradient(320px circle at var(--cx, 50%) var(--cy, 50%), rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.4) 48%, rgba(0, 0, 0, 0) 78%);
-  transition: opacity 0.4s ease;
-}
-
-[data-theme="light"] .bg-grid-layer {
-  background-image: radial-gradient(circle, rgba(20, 22, 30, 0.095) 1px, transparent 1px);
-}
-
-[data-theme="light"] .bg-grid-layer::after {
-  background-image: radial-gradient(circle, rgba(79, 70, 229, 0.48) 1.35px, transparent 1.35px);
-}
-
-/* Layer 3: Interactive Physics & Particle Canvas */
+/* Layer 2: High-DPI Silky Curl-Flow Filaments Overlay (No Polygons) */
 .interactive-bg-canvas {
   position: absolute;
   inset: 0;
@@ -1479,26 +1380,26 @@ html.resume-checking body.resume-page {
   height: 100%;
   display: block;
   pointer-events: none;
-  z-index: 2;
+  z-index: 1;
 }
 
-/* Layer 4: Smooth Mouse Spotlight Halo */
+/* Layer 3: Soft Optical Mouse Halo */
 .bg-cursor-halo {
   position: absolute;
   top: 0;
   left: 0;
-  width: 540px;
-  height: 540px;
+  width: 480px;
+  height: 480px;
   border-radius: 50%;
   pointer-events: none;
-  z-index: 3;
+  z-index: 2;
   opacity: var(--halo-opacity, 0);
-  transform: translate3d(calc(var(--cx-px, 50vw) - 270px), calc(var(--cy-px, 50vh) - 270px), 0);
+  transform: translate3d(calc(var(--cx-px, 50vw) - 240px), calc(var(--cy-px, 50vh) - 240px), 0);
   background: radial-gradient(
     circle,
-    rgba(212, 163, 115, 0.14) 0%,
-    rgba(99, 102, 241, 0.09) 34%,
-    rgba(56, 189, 248, 0.04) 56%,
+    rgba(212, 163, 115, 0.10) 0%,
+    rgba(99, 102, 241, 0.06) 38%,
+    rgba(56, 189, 248, 0.025) 60%,
     transparent 74%
   );
   transition: opacity 0.45s ease;
@@ -1508,18 +1409,17 @@ html.resume-checking body.resume-page {
 [data-theme="light"] .bg-cursor-halo {
   background: radial-gradient(
     circle,
-    rgba(79, 70, 229, 0.12) 0%,
-    rgba(14, 165, 233, 0.08) 36%,
-    rgba(217, 119, 6, 0.04) 58%,
+    rgba(255, 255, 255, 0.35) 0%,
+    rgba(79, 70, 229, 0.07) 40%,
+    rgba(14, 165, 233, 0.03) 62%,
     transparent 74%
   );
 }
 
-/* Layer 5: Kinetic Hero Typography */
+/* Layer 4: Razor-Sharp HD Kinetic Specular Typography */
 .minimal-brand-stage {
   position: relative;
   z-index: 5;
-  perspective: 950px;
   padding: 24px 12px;
   cursor: pointer;
 }
@@ -1527,9 +1427,9 @@ html.resume-checking body.resume-page {
 .minimal-landing-brand {
   position: relative;
   font-family: var(--font-sans);
-  font-size: clamp(1.18rem, 4.9vw, 4.75rem);
+  font-size: clamp(1.18rem, 4.9vw, 4.85rem);
   font-weight: 700;
-  color: var(--text-main);
+  color: #f3efe6;
   letter-spacing: -0.032em;
   line-height: 1.15;
   margin: 0;
@@ -1537,18 +1437,18 @@ html.resume-checking body.resume-page {
   display: inline-flex;
   align-items: baseline;
   justify-content: center;
-  transform-style: preserve-3d;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 [data-theme="light"] .minimal-landing-brand {
-  color: #161820;
+  color: #151722;
 }
 
 .brand-visual-row {
   display: inline-flex;
   align-items: baseline;
   justify-content: center;
-  transform-style: preserve-3d;
 }
 
 .brand-char-wrap {
@@ -1556,27 +1456,34 @@ html.resume-checking body.resume-page {
   position: relative;
   text-align: center;
   vertical-align: baseline;
-  transform-style: preserve-3d;
+}
+
+.brand-char-glow {
+  position: absolute;
+  inset: 0;
+  display: inline-block;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  filter: blur(11px);
+  transform-origin: 50% 60%;
+  will-change: transform, opacity, color;
 }
 
 .brand-char {
+  position: relative;
+  z-index: 1;
   display: inline-block;
-  transform-origin: 50% 62%;
-  will-change: transform, color, text-shadow, opacity;
-  backface-visibility: hidden;
-  transition: filter 0.15s ease;
-}
-
-.brand-char-tld {
-  opacity: 0.88;
+  transform-origin: 50% 60%;
+  will-change: transform, background-image, opacity;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aurora-orb {
-    animation: none !important;
-  }
-  .bg-cursor-halo,
-  .bg-grid-layer::after {
+  .bg-cursor-halo {
     display: none;
   }
 }

@@ -685,16 +685,15 @@
       });
   }
 
-  // --- 8. INTERACTIVE HOLDING SCREEN (KINETIC TYPE & REACTIVE FIELD) ---
+  // --- 8. INTERACTIVE HOLDING SCREEN (WEBGL HD LIQUID + SILK FILAMENTS + SPECULAR TYPE) ---
   function initInteractiveHoldingScreen() {
     const stage = document.getElementById('minimalHoldingScreen');
     const brandEl = document.getElementById('kineticBrand');
-    const canvas = document.getElementById('interactiveBgCanvas');
-    if (!stage || !brandEl || !canvas) return;
+    const shaderCanvas = document.getElementById('shaderBgCanvas');
+    const ribbonCanvas = document.getElementById('interactiveBgCanvas');
+    if (!stage || !brandEl || !ribbonCanvas) return;
 
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
+    const ribbonCtx = ribbonCanvas.getContext('2d');
     const prefersReducedMotion = Boolean(
       window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
     );
@@ -714,41 +713,64 @@
       return a + (b - a) * t;
     }
 
+    function mixRgb(c1, c2, t) {
+      return [
+        Math.round(lerp(c1[0], c2[0], t)),
+        Math.round(lerp(c1[1], c2[1], t)),
+        Math.round(lerp(c1[2], c2[2], t))
+      ];
+    }
+
+    function rgbStr(rgb, a) {
+      if (a === undefined) return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+      return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toFixed(3)})`;
+    }
+
     function getThemePalette() {
       const isLight = document.documentElement.getAttribute('data-theme') === 'light';
       if (isLight) {
         return {
           isLight: true,
-          baseRgb: [22, 24, 32],
+          targetThemeMix: 1.0,
+          baseRgb: [16, 18, 28],
+          baseSecondaryRgb: [52, 57, 78],
           tldRgb: [156, 102, 68],
+          tldSecondaryRgb: [198, 128, 72],
+          specularRgb: [99, 102, 241],
           accentStops: [
-            [217, 119, 6],   // Deep Amber
+            [217, 119, 6],   // Rich Amber
             [79, 70, 229],   // Royal Indigo
-            [2, 132, 199]    // Cerulean Blue
+            [2, 132, 199]    // Cerulean
           ],
-          lineBaseAlpha: 0.08,
-          lineBoostAlpha: 0.24,
-          tetherAlpha: 0.26,
-          particleAlpha: 0.55,
-          trailColor: [79, 70, 229],
-          shockColor: [2, 132, 199]
+          filamentStops: [
+            [180, 95, 25],
+            [79, 70, 229],
+            [2, 132, 199]
+          ],
+          filamentAlpha: 0.24,
+          filamentBoostAlpha: 0.48
         };
       }
       return {
         isLight: false,
-        baseRgb: [243, 239, 230],
-        tldRgb: [212, 163, 115],
+        targetThemeMix: 0.0,
+        baseRgb: [246, 243, 236],
+        baseSecondaryRgb: [204, 198, 186],
+        tldRgb: [222, 174, 124],
+        tldSecondaryRgb: [176, 128, 82],
+        specularRgb: [255, 255, 255],
         accentStops: [
-          [245, 194, 120], // Warm Luminous Gold
-          [129, 140, 248], // Electric Indigo
-          [56, 189, 248]   // Luminous Cyan
+          [245, 196, 124], // Warm Gold
+          [139, 148, 255], // Luminous Indigo
+          [56, 189, 248]   // Crisp Cyan
         ],
-        lineBaseAlpha: 0.065,
-        lineBoostAlpha: 0.28,
-        tetherAlpha: 0.30,
-        particleAlpha: 0.62,
-        trailColor: [212, 163, 115],
-        shockColor: [129, 140, 248]
+        filamentStops: [
+          [212, 163, 115],
+          [129, 140, 248],
+          [56, 189, 248]
+        ],
+        filamentAlpha: 0.20,
+        filamentBoostAlpha: 0.52
       };
     }
 
@@ -757,16 +779,10 @@
       const scaled = p * stops.length;
       const idx = Math.floor(scaled);
       const frac = scaled - idx;
-      const c1 = stops[idx % stops.length];
-      const c2 = stops[(idx + 1) % stops.length];
-      return [
-        Math.round(lerp(c1[0], c2[0], frac)),
-        Math.round(lerp(c1[1], c2[1], frac)),
-        Math.round(lerp(c1[2], c2[2], frac))
-      ];
+      return mixRgb(stops[idx % stops.length], stops[(idx + 1) % stops.length], frac);
     }
 
-    // Split hero domain string into individually articulated spans while preserving screen-reader text
+    // --- Split Brand Characters with Ambient Optical Glow + Crisp Vector Front ---
     brandEl.innerHTML = '';
     const srText = document.createElement('span');
     srText.className = 'sr-only';
@@ -784,15 +800,21 @@
       const wrap = document.createElement('span');
       wrap.className = 'brand-char-wrap';
 
+      const glowSpan = document.createElement('span');
+      glowSpan.className = 'brand-char-glow';
+      glowSpan.textContent = ch;
+
       const span = document.createElement('span');
-      span.className = 'brand-char' + (dotIdx !== -1 && i >= dotIdx ? ' brand-char-tld' : '');
+      span.className = 'brand-char';
       span.textContent = ch;
 
+      wrap.appendChild(glowSpan);
       wrap.appendChild(span);
       visualRow.appendChild(wrap);
 
-      const state = {
+      charStates.push({
         wrap,
+        glowSpan,
         span,
         orig: ch,
         idx: i,
@@ -800,20 +822,17 @@
         cx: 0,
         cy: 0,
         x: 0,
-        y: prefersReducedMotion ? 0 : 28,
+        y: prefersReducedMotion ? 0 : 26,
         vx: 0,
         vy: 0,
-        scale: prefersReducedMotion ? 1 : 0.72,
-        rotX: 0,
-        rotY: 0,
+        scale: prefersReducedMotion ? 1 : 0.78,
         rotZ: 0,
         glow: 0,
         opacity: prefersReducedMotion ? 1 : 0,
-        startAt: prefersReducedMotion ? 0 : nowInit + 80 + i * 26,
-        scrambleUntil: prefersReducedMotion ? 0 : nowInit + 260 + i * 26,
+        startAt: prefersReducedMotion ? 0 : nowInit + 70 + i * 24,
+        scrambleUntil: prefersReducedMotion ? 0 : nowInit + 250 + i * 24,
         nextSwap: 0
-      };
-      charStates.push(state);
+      });
     }
 
     brandEl.appendChild(srText);
@@ -831,7 +850,247 @@
       });
     }
 
+    // --- WebGL Full-Res Domain-Warped Liquid & Caustics Engine ---
+    function initWebGLShader(canvas) {
+      if (!canvas) return null;
+      const gl = canvas.getContext('webgl', {
+        alpha: false,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        powerPreference: 'high-performance'
+      }) || canvas.getContext('experimental-webgl');
+
+      if (!gl) return null;
+
+      const vsSource = `
+        attribute vec2 a_pos;
+        void main() {
+          gl_Position = vec4(a_pos, 0.0, 1.0);
+        }
+      `;
+
+      const fsSource = `
+        precision highp float;
+
+        uniform vec2 u_resolution;
+        uniform float u_time;
+        uniform float u_theme;
+        uniform vec2 u_mouse;
+        uniform vec2 u_mouseVel;
+        uniform float u_mouseActive;
+        uniform vec4 u_trail[12];
+        uniform vec4 u_waves[4];
+
+        vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+        vec2 mod289v2(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+        vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
+
+        float snoise(vec2 v) {
+          const vec4 C = vec4(
+            0.211324865405187,
+            0.366025403784439,
+           -0.577350269189626,
+            0.024390243902439
+          );
+          vec2 i  = floor(v + dot(v, C.yy));
+          vec2 x0 = v - i + dot(i, C.xx);
+          vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+          vec4 x12 = x0.xyxy + C.xxzz;
+          x12.xy -= i1;
+          i = mod289v2(i);
+          vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+          vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+          m = m * m;
+          m = m * m;
+          vec3 x = 2.0 * fract(p * C.www) - 1.0;
+          vec3 h = abs(x) - 0.5;
+          vec3 ox = floor(x + 0.5);
+          vec3 a0 = x - ox;
+          m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+          vec3 g;
+          g.x = a0.x * x0.x + h.x * x0.y;
+          g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+          return 130.0 * dot(m, g);
+        }
+
+        float fbm(vec2 p) {
+          float value = 0.0;
+          float amp = 0.52;
+          mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+          for (int i = 0; i < 4; i++) {
+            value += amp * snoise(p);
+            p = rot * p * 2.03 + vec2(17.1, 31.7);
+            amp *= 0.5;
+          }
+          return 0.5 + 0.52 * value;
+        }
+
+        void main() {
+          vec2 uv = gl_FragCoord.xy / max(u_resolution.xy, vec2(1.0));
+          float aspect = u_resolution.x / max(1.0, u_resolution.y);
+          vec2 st = (uv - 0.5) * vec2(aspect, 1.0);
+          vec2 mSt = (u_mouse - 0.5) * vec2(aspect, 1.0);
+
+          vec2 dm = st - mSt;
+          float dMouse = length(dm);
+          float coreInf = exp(-dMouse * 4.0) * u_mouseActive;
+          float broadInf = exp(-dMouse * 1.9) * u_mouseActive;
+
+          vec2 swirlDir = dMouse > 0.0005 ? vec2(-dm.y, dm.x) / dMouse : vec2(0.0);
+          vec2 radialDir = dMouse > 0.0005 ? dm / dMouse : vec2(0.0);
+
+          vec2 wakeWarp = (radialDir * 0.25 + swirlDir * 0.40) * coreInf - u_mouseVel * 5.0 * broadInf;
+          float mEnergy = coreInf * 0.85 + broadInf * 0.35;
+
+          for (int i = 0; i < 12; i++) {
+            float life = u_trail[i].z;
+            if (life > 0.01) {
+              vec2 tSt = (u_trail[i].xy - 0.5) * vec2(aspect, 1.0);
+              vec2 dt = st - tSt;
+              float dT = length(dt);
+              float tInf = exp(-dT * 6.8) * life;
+              vec2 tSwirl = dT > 0.001 ? vec2(-dt.y, dt.x) / dT : vec2(0.0);
+              wakeWarp += tSwirl * tInf * (0.14 + u_trail[i].w * 0.16);
+              mEnergy += tInf * 0.22;
+            }
+          }
+
+          float waveGlow = 0.0;
+          for (int i = 0; i < 4; i++) {
+            float wa = u_waves[i].w;
+            if (wa > 0.01) {
+              vec2 wSt = (u_waves[i].xy - 0.5) * vec2(aspect, 1.0);
+              vec2 dw = st - wSt;
+              float dW = length(dw);
+              float ringDist = dW - u_waves[i].z;
+              float ringProfile = exp(-ringDist * ringDist * 95.0) * wa;
+              vec2 wDir = dW > 0.001 ? dw / dW : vec2(0.0);
+              wakeWarp += wDir * ringProfile * 0.22 * sin(ringDist * 26.0);
+              waveGlow += ringProfile;
+            }
+          }
+
+          vec2 p = st * 1.45;
+          float t = u_time;
+
+          vec2 q = vec2(
+            fbm(p + vec2(0.0, 0.0) + vec2(0.05, -0.035) * t + wakeWarp * 0.36),
+            fbm(p + vec2(5.2, 1.3) + vec2(-0.04, 0.055) * t - wakeWarp * 0.28)
+          );
+
+          vec2 r = vec2(
+            fbm(p + 2.8 * q + vec2(1.7, 9.2) + 0.095 * t + wakeWarp * 0.85),
+            fbm(p + 2.8 * q + vec2(8.3, 2.8) - 0.08 * t + wakeWarp * 0.85)
+          );
+
+          float f = fbm(p + 2.35 * r + vec2(0.035 * t, -0.025 * t));
+
+          float fold = smoothstep(0.14, 0.88, f);
+          float ridge1 = pow(clamp(1.0 - abs(f - 0.52) * 3.0, 0.0, 1.0), 2.7);
+          float ridge2 = pow(clamp(1.0 - abs(r.x - 0.5) * 3.2, 0.0, 1.0), 3.0);
+          float fineSilk = pow(0.5 + 0.5 * sin(f * 17.5 + r.y * 8.0 - t * 0.5), 6.5);
+          float liquidGlow = clamp(mEnergy * 0.75 + waveGlow * 0.85, 0.0, 1.35);
+
+          // Dark obsidian liquid silk palette
+          vec3 dBase = vec3(0.022, 0.026, 0.045);
+          vec3 dSapphire = vec3(0.065, 0.095, 0.215);
+          vec3 dIndigo = vec3(0.32, 0.35, 0.88);
+          vec3 dGold = vec3(0.84, 0.64, 0.45);
+          vec3 dCyan = vec3(0.18, 0.72, 0.94);
+
+          vec3 darkCol = mix(dBase, dSapphire, fold * 0.85);
+          darkCol = mix(darkCol, dIndigo * 0.58, smoothstep(0.35, 0.82, r.x) * 0.65);
+          darkCol += dGold * ridge1 * (0.20 + liquidGlow * 0.28);
+          darkCol += dCyan * ridge2 * (0.14 + liquidGlow * 0.24);
+          darkCol += mix(dGold, dCyan, r.y) * fineSilk * (0.14 + liquidGlow * 0.32);
+          darkCol += vec3(0.95, 0.88, 0.78) * coreInf * (ridge1 + fineSilk * 0.7) * 0.24;
+          darkCol *= clamp(1.0 - dot(st * 0.52, st * 0.52) * 0.38, 0.62, 1.0);
+
+          // Light alabaster & iridescent mineral silk palette
+          vec3 lBase = vec3(0.978, 0.970, 0.953);
+          vec3 lWarm = vec3(0.935, 0.908, 0.865);
+          vec3 lIndigo = vec3(0.38, 0.36, 0.88);
+          vec3 lAmber = vec3(0.84, 0.51, 0.22);
+          vec3 lSky = vec3(0.08, 0.58, 0.88);
+
+          vec3 lightCol = mix(lBase, lWarm, fold * 0.68);
+          vec3 lTint = mix(lAmber, lIndigo, smoothstep(0.28, 0.74, r.x));
+          lTint = mix(lTint, lSky, smoothstep(0.45, 0.85, q.y) * 0.55);
+          lightCol = mix(lightCol, lTint, (ridge1 * 0.14 + ridge2 * 0.11 + liquidGlow * 0.10));
+          lightCol += vec3(0.14, 0.12, 0.09) * fineSilk * (0.28 + liquidGlow * 0.45);
+          lightCol = mix(lightCol, vec3(1.0, 0.99, 0.97), coreInf * 0.26);
+          lightCol = clamp(lightCol, 0.0, 1.0);
+
+          vec3 col = mix(darkCol, lightCol, u_theme);
+
+          // Ultra-fine sub-pixel noise dither eliminates 8-bit banding cleanly
+          float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+          col += dither * (1.25 / 255.0);
+
+          gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+        }
+      `;
+
+      function compile(type, src) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, src);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          console.warn('WebGL shader compile warning:', gl.getShaderInfoLog(shader));
+          gl.deleteShader(shader);
+          return null;
+        }
+        return shader;
+      }
+
+      const vs = compile(gl.VERTEX_SHADER, vsSource);
+      const fs = compile(gl.FRAGMENT_SHADER, fsSource);
+      if (!vs || !fs) return null;
+
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        gl.deleteProgram(prog);
+        return null;
+      }
+
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+        gl.STATIC_DRAW
+      );
+
+      const posLoc = gl.getAttribLocation(prog, 'a_pos');
+      gl.enableVertexAttribArray(posLoc);
+      gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+      return {
+        gl,
+        prog,
+        locs: {
+          resolution: gl.getUniformLocation(prog, 'u_resolution'),
+          time: gl.getUniformLocation(prog, 'u_time'),
+          theme: gl.getUniformLocation(prog, 'u_theme'),
+          mouse: gl.getUniformLocation(prog, 'u_mouse'),
+          mouseVel: gl.getUniformLocation(prog, 'u_mouseVel'),
+          mouseActive: gl.getUniformLocation(prog, 'u_mouseActive'),
+          trail: gl.getUniformLocation(prog, 'u_trail'),
+          waves: gl.getUniformLocation(prog, 'u_waves')
+        },
+        trailData: new Float32Array(12 * 4),
+        wavesData: new Float32Array(4 * 4)
+      };
+    }
+
+    const webgl = initWebGLShader(shaderCanvas);
+
     let palette = getThemePalette();
+    let currentThemeMix = palette.targetThemeMix;
     const themeObserver = new MutationObserver(() => {
       palette = getThemePalette();
     });
@@ -839,47 +1098,62 @@
 
     let vw = window.innerWidth;
     let vh = window.innerHeight;
-    let particles = [];
+    let filaments = [];
     const trail = [];
     const sparks = [];
     const shockwaves = [];
 
-    function createParticle(randomPos = true) {
+    function createFilament(randomPos = true) {
+      const x = randomPos ? Math.random() * vw : (Math.random() < 0.5 ? -8 : vw + 8);
+      const y = Math.random() * vh;
       return {
-        x: randomPos ? Math.random() * vw : (Math.random() < 0.5 ? -10 : vw + 10),
-        y: randomPos ? Math.random() * vh : Math.random() * vh,
-        vx: (Math.random() - 0.5) * 0.45,
-        vy: (Math.random() - 0.5) * 0.45,
-        baseRadius: 1.15 + Math.random() * 1.9,
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        speedBias: 0.72 + Math.random() * 0.75,
+        maxLen: 24 + Math.floor(Math.random() * 14),
+        pts: [{ x, y }],
+        width: 0.45 + Math.random() * 0.75,
         colorIdx: Math.floor(Math.random() * 3),
         phase: Math.random() * Math.PI * 2,
-        pulseSpeed: 1.2 + Math.random() * 1.6,
         energy: 0
       };
     }
 
-    function resizeCanvas() {
+    function resizeCanvases() {
       vw = window.innerWidth;
       vh = window.innerHeight;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(vw * dpr);
-      canvas.height = Math.floor(vh * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const targetCount = prefersReducedMotion
-        ? 30
-        : Math.max(55, Math.min(130, Math.floor((vw * vh) / 14500)));
+      if (shaderCanvas) {
+        shaderCanvas.width = Math.max(1, Math.floor(vw * dpr));
+        shaderCanvas.height = Math.max(1, Math.floor(vh * dpr));
+        if (webgl) {
+          webgl.gl.viewport(0, 0, shaderCanvas.width, shaderCanvas.height);
+        }
+      }
 
-      if (particles.length < targetCount) {
-        while (particles.length < targetCount) particles.push(createParticle(true));
-      } else if (particles.length > targetCount) {
-        particles.length = targetCount;
+      if (ribbonCtx) {
+        ribbonCanvas.width = Math.max(1, Math.floor(vw * dpr));
+        ribbonCanvas.height = Math.max(1, Math.floor(vh * dpr));
+        ribbonCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      const targetFilaments = prefersReducedMotion
+        ? 18
+        : Math.max(48, Math.min(96, Math.floor((vw * vh) / 17000)));
+
+      if (filaments.length < targetFilaments) {
+        while (filaments.length < targetFilaments) filaments.push(createFilament(true));
+      } else if (filaments.length > targetFilaments) {
+        filaments.length = targetFilaments;
       }
 
       measureCharPositions();
     }
 
-    resizeCanvas();
+    resizeCanvases();
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(measureCharPositions);
     }
@@ -887,7 +1161,7 @@
     let resizeRaf = null;
     window.addEventListener('resize', () => {
       if (resizeRaf) cancelAnimationFrame(resizeRaf);
-      resizeRaf = requestAnimationFrame(resizeCanvas);
+      resizeRaf = requestAnimationFrame(resizeCanvases);
     });
 
     const pointer = {
@@ -903,8 +1177,9 @@
       haloOpacity: 0
     };
 
-    function spawnShockwave(x, y, maxRadius = 360) {
-      shockwaves.push({ x, y, radius: 4, maxRadius, alpha: 1 });
+    function spawnShockwave(x, y, maxRadius = 420) {
+      shockwaves.push({ x, y, radius: 6, maxRadius, alpha: 1 });
+      if (shockwaves.length > 4) shockwaves.shift();
     }
 
     function triggerWordRipple(clientX) {
@@ -920,21 +1195,17 @@
       });
 
       charStates.forEach((c, idx) => {
-        const delay = Math.abs(idx - originIdx) * 30;
+        const delay = Math.abs(idx - originIdx) * 28;
         setTimeout(() => {
-          c.vy -= 5.8;
+          c.vy -= 5.4;
           c.glow = 1.0;
-          c.scrambleUntil = performance.now() + 200;
+          c.scrambleUntil = performance.now() + 190;
           c.nextSwap = 0;
         }, delay);
       });
 
       const hitChar = charStates[originIdx];
-      if (hitChar) {
-        spawnShockwave(hitChar.cx, hitChar.cy, 420);
-      } else {
-        spawnShockwave(clientX, vh * 0.5, 420);
-      }
+      spawnShockwave(hitChar ? hitChar.cx : clientX, hitChar ? hitChar.cy : vh * 0.5, 480);
     }
 
     function onPointerMove(clientX, clientY) {
@@ -955,9 +1226,8 @@
 
     stage.addEventListener('pointerdown', e => {
       onPointerMove(e.clientX, e.clientY);
-      spawnShockwave(e.clientX, e.clientY, 340);
+      spawnShockwave(e.clientX, e.clientY, 440);
 
-      // If click lands on or close to the brand text, fire the letter shockwave + decode burst
       const brandRect = brandEl.getBoundingClientRect();
       if (
         e.clientX >= brandRect.left - 36 &&
@@ -977,7 +1247,6 @@
       pointer.active = false;
     });
 
-    // Expose keyboard activation on focusable brand stage if desired
     brandEl.setAttribute('tabindex', '0');
     brandEl.addEventListener('keydown', e => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -989,263 +1258,212 @@
     let time = 0;
     let rafId = null;
 
-    function updateBackground(now) {
-      ctx.clearRect(0, 0, vw, vh);
-
-      // Update smoothed pointer & velocity
+    function updateBackground() {
       pointer.prevX = pointer.x;
       pointer.prevY = pointer.y;
-      pointer.x = lerp(pointer.x, pointer.rawX, 0.2);
-      pointer.y = lerp(pointer.y, pointer.rawY, 0.2);
+      pointer.x = lerp(pointer.x, pointer.rawX, 0.22);
+      pointer.y = lerp(pointer.y, pointer.rawY, 0.22);
       pointer.vx = pointer.x - pointer.prevX;
       pointer.vy = pointer.y - pointer.prevY;
       pointer.haloOpacity = lerp(pointer.haloOpacity, pointer.active ? 1 : 0, 0.08);
+      currentThemeMix = lerp(currentThemeMix, palette.targetThemeMix, 0.1);
 
       const speed = Math.hypot(pointer.vx, pointer.vy);
-      const normX = (pointer.x / Math.max(1, vw) - 0.5) * 2;
-      const normY = (pointer.y / Math.max(1, vh) - 0.5) * 2;
-
-      // Sync GPU CSS layers cleanly in step with canvas
-      stage.style.setProperty('--cx', pointer.x.toFixed(1) + 'px');
-      stage.style.setProperty('--cy', pointer.y.toFixed(1) + 'px');
       stage.style.setProperty('--cx-px', pointer.x.toFixed(1) + 'px');
       stage.style.setProperty('--cy-px', pointer.y.toFixed(1) + 'px');
-      stage.style.setProperty('--mx-norm', normX.toFixed(4));
-      stage.style.setProperty('--my-norm', normY.toFixed(4));
       stage.style.setProperty('--halo-opacity', pointer.haloOpacity.toFixed(3));
 
-      // Add cursor ribbon point + velocity micro-sparks
-      if (pointer.active && !prefersReducedMotion && speed > 0.6) {
-        trail.push({ x: pointer.x, y: pointer.y, life: 1 });
-        if (trail.length > 22) trail.shift();
+      // Record smooth fluid wake stamps
+      if (pointer.active && !prefersReducedMotion && speed > 0.5) {
+        trail.push({ x: pointer.x, y: pointer.y, life: 1.0, speed: Math.min(1, speed / 30) });
+        if (trail.length > 12) trail.shift();
 
-        if (speed > 4.5 && sparks.length < 48) {
-          const sparkCount = Math.min(2, Math.floor(speed / 9) + 1);
-          for (let s = 0; s < sparkCount; s++) {
-            sparks.push({
-              x: pointer.x + (Math.random() - 0.5) * 14,
-              y: pointer.y + (Math.random() - 0.5) * 14,
-              vx: -pointer.vx * (0.12 + Math.random() * 0.14) + (Math.random() - 0.5) * 1.4,
-              vy: -pointer.vy * (0.12 + Math.random() * 0.14) + (Math.random() - 0.5) * 1.4,
-              size: 1 + Math.random() * 1.8,
-              life: 1,
-              colorIdx: Math.floor(Math.random() * 3)
-            });
-          }
+        if (speed > 4.2 && sparks.length < 44) {
+          sparks.push({
+            x: pointer.x + (Math.random() - 0.5) * 14,
+            y: pointer.y + (Math.random() - 0.5) * 14,
+            vx: -pointer.vx * 0.14 + (Math.random() - 0.5) * 1.1,
+            vy: -pointer.vy * 0.14 + (Math.random() - 0.5) * 1.1,
+            size: 0.75 + Math.random() * 1.1,
+            life: 1.0,
+            colorIdx: Math.floor(Math.random() * 3)
+          });
         }
       }
 
-      // Advance shockwaves
+      for (let i = trail.length - 1; i >= 0; i--) {
+        trail[i].life -= 0.032;
+        if (trail[i].life <= 0) trail.splice(i, 1);
+      }
+
       for (let i = shockwaves.length - 1; i >= 0; i--) {
         const sw = shockwaves[i];
-        sw.radius += 11;
+        sw.radius += 11.5;
         sw.alpha = Math.max(0, 1 - sw.radius / sw.maxRadius);
-        if (sw.alpha <= 0.01) {
-          shockwaves.splice(i, 1);
-        }
+        if (sw.alpha <= 0.01) shockwaves.splice(i, 1);
       }
 
-      const mouseRadius = Math.max(180, Math.min(270, vw * 0.22));
-      const connectDist = vw < 640 ? 95 : 132;
-      const tetherDist = vw < 640 ? 150 : 200;
+      // 1. Render Full-Res WebGL Domain-Warped Liquid Silk Shader
+      if (webgl) {
+        const { gl, prog, locs, trailData, wavesData } = webgl;
+        gl.useProgram(prog);
+        gl.uniform2f(locs.resolution, shaderCanvas.width, shaderCanvas.height);
+        gl.uniform1f(locs.time, prefersReducedMotion ? 0.0 : time);
+        gl.uniform1f(locs.theme, currentThemeMix);
+        gl.uniform2f(locs.mouse, pointer.x / Math.max(1, vw), 1.0 - pointer.y / Math.max(1, vh));
+        gl.uniform2f(locs.mouseVel, pointer.vx / Math.max(1, vw), -pointer.vy / Math.max(1, vh));
+        gl.uniform1f(locs.mouseActive, pointer.haloOpacity);
 
-      // Update particle physics
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
+        trailData.fill(0);
+        for (let i = 0; i < Math.min(12, trail.length); i++) {
+          const tp = trail[i];
+          trailData[i * 4] = tp.x / Math.max(1, vw);
+          trailData[i * 4 + 1] = 1.0 - tp.y / Math.max(1, vh);
+          trailData[i * 4 + 2] = tp.life;
+          trailData[i * 4 + 3] = tp.speed;
+        }
+        gl.uniform4fv(locs.trail, trailData);
+
+        wavesData.fill(0);
+        const minDim = Math.max(1, Math.min(vw, vh));
+        for (let i = 0; i < Math.min(4, shockwaves.length); i++) {
+          const sw = shockwaves[i];
+          wavesData[i * 4] = sw.x / Math.max(1, vw);
+          wavesData[i * 4 + 1] = 1.0 - sw.y / Math.max(1, vh);
+          wavesData[i * 4 + 2] = sw.radius / minDim;
+          wavesData[i * 4 + 3] = sw.alpha;
+        }
+        gl.uniform4fv(locs.waves, wavesData);
+
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+
+      // 2. Render HD Smooth Curl-Flow Silk Filaments (Zero Polygons / Zero Constellations)
+      if (!ribbonCtx) return;
+      ribbonCtx.clearRect(0, 0, vw, vh);
+
+      const mouseRadius = Math.max(170, Math.min(260, vw * 0.22));
+      for (let i = 0; i < filaments.length; i++) {
+        const f = filaments[i];
 
         if (!prefersReducedMotion) {
-          const flowAngle =
-            Math.sin(p.x * 0.0022 + time * 0.45) * 2.1 +
-            Math.cos(p.y * 0.0022 - time * 0.35) * 2.1;
-          p.vx += Math.cos(flowAngle) * 0.022;
-          p.vy += Math.sin(flowAngle) * 0.022;
+          const angle =
+            Math.sin(f.x * 0.0021 + time * 0.42 + f.phase * 0.15) * 2.15 +
+            Math.cos(f.y * 0.0021 - time * 0.34) * 2.15;
+          f.vx += Math.cos(angle) * 0.085 * f.speedBias;
+          f.vy += Math.sin(angle) * 0.085 * f.speedBias;
         }
 
         if (pointer.active) {
-          const dx = p.x - pointer.x;
-          const dy = p.y - pointer.y;
+          const dx = f.x - pointer.x;
+          const dy = f.y - pointer.y;
           const dist = Math.hypot(dx, dy);
-
-          if (dist < mouseRadius && dist > 0.5) {
+          if (dist < mouseRadius && dist > 1) {
             const rawF = 1 - dist / mouseRadius;
-            const f = rawF * rawF;
+            const factor = rawF * rawF;
             const nx = dx / dist;
             const ny = dy / dist;
-
-            // Core gentle parting + orbital swirl + cursor wake transfer
-            if (dist < mouseRadius * 0.45) {
-              p.vx += nx * f * 0.45;
-              p.vy += ny * f * 0.45;
+            if (dist < mouseRadius * 0.48) {
+              f.vx += nx * factor * 0.42;
+              f.vy += ny * factor * 0.42;
             }
-            p.vx += -ny * f * 0.24 + pointer.vx * f * 0.036;
-            p.vy += nx * f * 0.24 + pointer.vy * f * 0.036;
-            p.energy = lerp(p.energy, Math.min(1, rawF * 1.25), 0.16);
+            f.vx += -ny * factor * 0.26 + pointer.vx * factor * 0.042;
+            f.vy += nx * factor * 0.26 + pointer.vy * factor * 0.042;
+            f.energy = lerp(f.energy, Math.min(1, rawF * 1.25), 0.18);
           } else {
-            p.energy *= 0.94;
+            f.energy *= 0.94;
           }
         } else {
-          p.energy *= 0.94;
+          f.energy *= 0.94;
         }
 
-        // Apply active click shockwaves to particles
         for (let s = 0; s < shockwaves.length; s++) {
           const sw = shockwaves[s];
-          const dx = p.x - sw.x;
-          const dy = p.y - sw.y;
+          const dx = f.x - sw.x;
+          const dy = f.y - sw.y;
           const dist = Math.hypot(dx, dy);
           if (Math.abs(dist - sw.radius) < 28 && dist > 1) {
-            const kick = sw.alpha * 1.15;
-            p.vx += (dx / dist) * kick;
-            p.vy += (dy / dist) * kick;
-            p.energy = Math.min(1, p.energy + sw.alpha * 0.85);
+            const kick = sw.alpha * 1.1;
+            f.vx += (dx / dist) * kick;
+            f.vy += (dy / dist) * kick;
+            f.energy = Math.min(1, f.energy + sw.alpha * 0.85);
           }
         }
 
-        p.vx *= 0.962;
-        p.vy *= 0.962;
-
-        // Clamp velocity cleanly
-        const vMag = Math.hypot(p.vx, p.vy);
-        if (vMag > 5.5) {
-          p.vx = (p.vx / vMag) * 5.5;
-          p.vy = (p.vy / vMag) * 5.5;
+        f.vx *= 0.955;
+        f.vy *= 0.955;
+        const mag = Math.hypot(f.vx, f.vy);
+        if (mag > 4.6) {
+          f.vx = (f.vx / mag) * 4.6;
+          f.vy = (f.vy / mag) * 4.6;
         }
 
-        p.x += p.vx;
-        p.y += p.vy;
+        f.x += f.vx;
+        f.y += f.vy;
 
-        if (p.x < -30) p.x = vw + 28;
-        else if (p.x > vw + 30) p.x = -28;
-        if (p.y < -30) p.y = vh + 28;
-        else if (p.y > vh + 30) p.y = -28;
-      }
+        let wrapped = false;
+        if (f.x < -16) { f.x = vw + 14; wrapped = true; }
+        else if (f.x > vw + 16) { f.x = -14; wrapped = true; }
+        if (f.y < -16) { f.y = vh + 14; wrapped = true; }
+        else if (f.y > vh + 16) { f.y = -14; wrapped = true; }
 
-      // Draw neighbor constellation connections
-      ctx.lineWidth = 1;
-      for (let i = 0; i < particles.length; i++) {
-        const p1 = particles[i];
-        for (let j = i + 1; j < particles.length; j++) {
-          const p2 = particles[j];
-          const dx = p1.x - p2.x;
-          const dy = p1.y - p2.y;
-          if (Math.abs(dx) > connectDist || Math.abs(dy) > connectDist) continue;
-          const dist = Math.hypot(dx, dy);
-          if (dist < connectDist) {
-            const distFade = 1 - dist / connectDist;
-            const boost = (p1.energy + p2.energy) * 0.5;
-            const alpha = distFade * (palette.lineBaseAlpha + boost * palette.lineBoostAlpha);
-            if (alpha < 0.015) continue;
-
-            const rgb = palette.accentStops[p1.colorIdx];
-            ctx.strokeStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha.toFixed(3)})`;
-            ctx.beginPath();
-            ctx.moveTo(p1.x, p1.y);
-            ctx.lineTo(p2.x, p2.y);
-            ctx.stroke();
-          }
+        if (wrapped) {
+          f.pts = [{ x: f.x, y: f.y }];
+        } else {
+          f.pts.push({ x: f.x, y: f.y });
+          if (f.pts.length > f.maxLen) f.pts.shift();
         }
-      }
 
-      // Draw gossamer constellation tethers to active cursor
-      if (pointer.active && pointer.haloOpacity > 0.05) {
-        for (let i = 0; i < particles.length; i++) {
-          const p = particles[i];
-          const dx = p.x - pointer.x;
-          const dy = p.y - pointer.y;
-          if (Math.abs(dx) > tetherDist || Math.abs(dy) > tetherDist) continue;
-          const dist = Math.hypot(dx, dy);
-          if (dist < tetherDist) {
-            const alpha = (1 - dist / tetherDist) * palette.tetherAlpha * pointer.haloOpacity;
-            const rgb = palette.accentStops[p.colorIdx];
-            ctx.strokeStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = 1.1;
-            ctx.beginPath();
-            ctx.moveTo(pointer.x, pointer.y);
-            ctx.lineTo(p.x, p.y);
-            ctx.stroke();
+        if (f.pts.length >= 3) {
+          const rgb = palette.filamentStops[f.colorIdx];
+          const alpha = Math.min(0.85, palette.filamentAlpha + f.energy * palette.filamentBoostAlpha);
+
+          ribbonCtx.lineCap = 'round';
+          ribbonCtx.lineJoin = 'round';
+
+          for (let k = 1; k < f.pts.length - 1; k++) {
+            const p0 = f.pts[k - 1];
+            const p1 = f.pts[k];
+            const p2 = f.pts[k + 1];
+            const mx1 = (p0.x + p1.x) * 0.5;
+            const my1 = (p0.y + p1.y) * 0.5;
+            const mx2 = (p1.x + p2.x) * 0.5;
+            const my2 = (p1.y + p2.y) * 0.5;
+            const segT = k / (f.pts.length - 1);
+
+            ribbonCtx.strokeStyle = rgbStr(rgb, alpha * segT * segT);
+            ribbonCtx.lineWidth = Math.max(0.35, f.width * (0.35 + segT * 0.9 + f.energy * 0.6));
+            ribbonCtx.beginPath();
+            ribbonCtx.moveTo(mx1, my1);
+            ribbonCtx.quadraticCurveTo(p1.x, p1.y, mx2, my2);
+            ribbonCtx.stroke();
           }
         }
       }
 
-      // Draw particles and luminous aura blooms
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-        const pulse = 0.72 + 0.28 * Math.sin(time * p.pulseSpeed + p.phase);
-        const radius = p.baseRadius * (1 + p.energy * 1.1) * (0.9 + pulse * 0.15);
-        const alpha = Math.min(1, (palette.particleAlpha * pulse) + p.energy * 0.42);
-        const rgb = palette.accentStops[p.colorIdx];
-
-        if (p.energy > 0.08) {
-          ctx.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${(p.energy * 0.18).toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, radius * 3.4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        ctx.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Draw fluid tapered cursor ribbon trail
-      if (trail.length > 2) {
-        for (let i = trail.length - 1; i >= 0; i--) {
-          trail[i].life -= 0.055;
-          if (trail[i].life <= 0) trail.splice(i, 1);
-        }
-        if (trail.length > 2) {
-          for (let i = 1; i < trail.length; i++) {
-            const prev = trail[i - 1];
-            const curr = trail[i];
-            const frac = i / trail.length;
-            const tc = palette.trailColor;
-            ctx.strokeStyle = `rgba(${tc[0]}, ${tc[1]}, ${tc[2]}, ${(curr.life * frac * 0.34).toFixed(3)})`;
-            ctx.lineWidth = Math.max(0.75, frac * 5.2);
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(prev.x, prev.y);
-            ctx.lineTo(curr.x, curr.y);
-            ctx.stroke();
-          }
-        }
-      }
-
-      // Draw kinetic velocity micro-sparks
+      // Crisp optical velocity micro-sparks near active cursor sweep
       for (let i = sparks.length - 1; i >= 0; i--) {
         const sp = sparks[i];
         sp.x += sp.vx;
         sp.y += sp.vy;
         sp.vx *= 0.94;
         sp.vy *= 0.94;
-        sp.life -= 0.036;
+        sp.life -= 0.038;
         if (sp.life <= 0) {
           sparks.splice(i, 1);
           continue;
         }
-        const rgb = palette.accentStops[sp.colorIdx];
-        ctx.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${(sp.life * 0.78).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y, sp.size * sp.life, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Draw expanding concentric click shockwaves
-      for (let i = 0; i < shockwaves.length; i++) {
-        const sw = shockwaves[i];
-        const sc = palette.shockColor;
-        ctx.strokeStyle = `rgba(${sc[0]}, ${sc[1]}, ${sc[2]}, ${(sw.alpha * 0.42).toFixed(3)})`;
-        ctx.lineWidth = 1.8 * sw.alpha + 0.5;
-        ctx.beginPath();
-        ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
-        ctx.stroke();
+        const rgb = palette.filamentStops[sp.colorIdx];
+        ribbonCtx.fillStyle = rgbStr(rgb, sp.life * 0.65);
+        ribbonCtx.beginPath();
+        ribbonCtx.arc(sp.x, sp.y, sp.size * sp.life, 0, Math.PI * 2);
+        ribbonCtx.fill();
       }
     }
 
     function updateLetters(now) {
-      const effectRadius = Math.max(130, Math.min(230, vw * 0.24));
-      // Smooth traveling ambient light shimmer crest across letters roughly every ~4.5s
-      const cyclePos = ((time * 13) % (charStates.length + 34)) - 7;
+      const effectRadius = Math.max(135, Math.min(230, vw * 0.24));
+      const cyclePos = ((time * 12) % (charStates.length + 34)) - 7;
 
       for (let i = 0; i < charStates.length; i++) {
         const c = charStates[i];
@@ -1253,27 +1471,29 @@
         if (!prefersReducedMotion) {
           if (now < c.startAt) {
             c.span.style.opacity = '0';
+            c.glowSpan.style.opacity = '0';
             continue;
           }
 
           c.opacity = lerp(c.opacity, 1, 0.22);
 
-          // Handle cyber/kinetic glyph scramble frames during entrance or click ripples
           if (now < c.scrambleUntil) {
             if (now >= c.nextSwap) {
-              c.span.textContent = randomGlyphFor(c.orig);
+              const glyph = randomGlyphFor(c.orig);
+              c.span.textContent = glyph;
+              c.glowSpan.textContent = glyph;
               c.nextSwap = now + 38;
             }
-            c.glow = Math.max(c.glow, 0.9);
+            c.glow = Math.max(c.glow, 0.92);
           } else if (c.span.textContent !== c.orig) {
             c.span.textContent = c.orig;
+            c.glowSpan.textContent = c.orig;
           }
         }
 
-        // Subtle ambient gleam passing smoothly across the domain
         const gleamDist = Math.abs(i - cyclePos);
-        const gleam = prefersReducedMotion ? 0 : Math.max(0, 1 - gleamDist / 3.4);
-        const ambientFloat = prefersReducedMotion ? 0 : Math.sin(time * 2.1 - i * 0.34) * 1.4;
+        const gleam = prefersReducedMotion ? 0 : Math.max(0, 1 - gleamDist / 3.2);
+        const ambientFloat = prefersReducedMotion ? 0 : Math.sin(time * 2.0 - i * 0.32) * 1.25;
 
         let inf = 0;
         let dx = 0;
@@ -1290,13 +1510,11 @@
           }
         }
 
-        // Spring target displacement + 3D tilt under cursor wave
-        const targetY = ambientFloat - inf * 18 - gleam * 2.4;
-        const targetX = dist > 0.5 && inf > 0 ? (dx / dist) * inf * 6 : 0;
-        const targetScale = 1 + inf * 0.28 + gleam * 0.045;
-        const targetRotX = inf > 0 ? (dy / effectRadius) * inf * 26 : 0;
-        const targetRotY = inf > 0 ? -(dx / effectRadius) * inf * 28 : 0;
-        const targetRotZ = inf > 0 ? (dx / effectRadius) * inf * 5.5 : 0;
+        // Crisp 2D spring displacement (avoids 3D CSS bitmap blur on high-DPI text)
+        const targetY = ambientFloat - inf * 16 - gleam * 2.2;
+        const targetX = dist > 0.5 && inf > 0 ? (dx / dist) * inf * 5.2 : 0;
+        const targetScale = 1 + inf * 0.16 + gleam * 0.035;
+        const targetRotZ = inf > 0 ? (dx / effectRadius) * inf * 4.2 : 0;
 
         c.vx = (c.vx + (targetX - c.x) * 0.18) * 0.72;
         c.vy = (c.vy + (targetY - c.y) * 0.18) * 0.72;
@@ -1304,38 +1522,38 @@
         c.y += c.vy;
 
         c.scale = lerp(c.scale, targetScale, 0.2);
-        c.rotX = lerp(c.rotX, targetRotX, 0.18);
-        c.rotY = lerp(c.rotY, targetRotY, 0.18);
         c.rotZ = lerp(c.rotZ, targetRotZ, 0.18);
-        c.glow = lerp(c.glow, Math.max(inf, gleam * 0.45), 0.16);
+        c.glow = lerp(c.glow, Math.max(inf, gleam * 0.5), 0.16);
 
-        // Adaptive color interpolation across accent spectrum
-        const base = c.isTld ? palette.tldRgb : palette.baseRgb;
-        const accent = sampleSpectrum(palette.accentStops, i / charStates.length - time * 0.12);
+        const basePrimary = c.isTld ? palette.tldRgb : palette.baseRgb;
+        const baseSecondary = c.isTld ? palette.tldSecondaryRgb : palette.baseSecondaryRgb;
+        const accent = sampleSpectrum(palette.accentStops, i / charStates.length - time * 0.11);
         const intensity = Math.min(1, Math.max(inf * 1.05, c.glow));
 
-        const r = Math.round(lerp(base[0], accent[0], intensity));
-        const g = Math.round(lerp(base[1], accent[1], intensity));
-        const b = Math.round(lerp(base[2], accent[2], intensity));
+        // Dynamic light angle pointing specular highlight toward cursor
+        const lightAngle = inf > 0.04
+          ? Math.round((Math.atan2(pointer.y - c.cy, pointer.x - c.cx) * 180) / Math.PI + 90)
+          : 132;
 
-        c.span.style.opacity = c.opacity.toFixed(3);
-        c.span.style.transform =
+        const cTop = mixRgb(basePrimary, palette.specularRgb, intensity * 0.45);
+        const cMid = mixRgb(basePrimary, accent, Math.min(1, intensity * 1.15));
+        const cBot = mixRgb(baseSecondary, accent, intensity * 0.85);
+
+        const transformStr =
           `translate3d(${c.x.toFixed(2)}px, ${c.y.toFixed(2)}px, 0) ` +
           `scale(${c.scale.toFixed(3)}) ` +
-          `rotateX(${c.rotX.toFixed(1)}deg) ` +
-          `rotateY(${c.rotY.toFixed(1)}deg) ` +
-          `rotateZ(${c.rotZ.toFixed(1)}deg)`;
-        c.span.style.color = `rgb(${r}, ${g}, ${b})`;
+          `rotate(${c.rotZ.toFixed(2)}deg)`;
 
-        if (intensity > 0.06) {
-          const shadowAlpha = palette.isLight
-            ? (intensity * 0.28).toFixed(3)
-            : (intensity * 0.55).toFixed(3);
-          const blurPx = Math.round(6 + intensity * 18);
-          c.span.style.textShadow = `0 0 ${blurPx}px rgba(${accent[0]}, ${accent[1]}, ${accent[2]}, ${shadowAlpha})`;
-        } else {
-          c.span.style.textShadow = 'none';
-        }
+        c.span.style.opacity = c.opacity.toFixed(3);
+        c.span.style.transform = transformStr;
+        c.span.style.backgroundImage = `linear-gradient(${lightAngle}deg, ${rgbStr(cTop)} 0%, ${rgbStr(cMid)} 52%, ${rgbStr(cBot)} 100%)`;
+
+        c.glowSpan.style.transform = transformStr;
+        c.glowSpan.style.color = rgbStr(accent);
+        const haloAlpha = palette.isLight
+          ? intensity * 0.28
+          : intensity * 0.56;
+        c.glowSpan.style.opacity = (intensity > 0.04 ? haloAlpha : 0).toFixed(3);
       }
     }
 
@@ -1345,7 +1563,7 @@
         return;
       }
       time += 0.016;
-      updateBackground(now);
+      updateBackground();
       updateLetters(now);
       rafId = requestAnimationFrame(frame);
     }
