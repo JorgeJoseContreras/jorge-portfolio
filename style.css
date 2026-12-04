@@ -1416,12 +1416,16 @@ html.resume-checking body.resume-page {
   );
 }
 
+.minimal-landing-container.webgl-type-active .bg-cursor-halo {
+  display: none;
+}
+
 /* Layer 4: Sculpted Physical 3D Typography Stage */
 .minimal-brand-stage {
   position: relative;
   z-index: 5;
   padding: 28px 16px;
-  cursor: pointer;
+  cursor: default;
 }
 
 .minimal-landing-brand {

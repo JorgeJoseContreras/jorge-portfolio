@@ -685,98 +685,31 @@
       });
   }
 
-  // --- 8. INTERACTIVE HOLDING SCREEN (TRUE 3D RAYMARCHED SDF TYPE + STUDIO HDRI + LIQUID CAUSTICS) ---
+  // --- 8. INTERACTIVE HOLDING SCREEN (PHOTOREALISTIC 4K 3D STUDIO CAMERA & CNC METAL SIGNAGE) ---
   function initInteractiveHoldingScreen() {
     const stage = document.getElementById('minimalHoldingScreen');
     const brandEl = document.getElementById('kineticBrand');
     const shaderCanvas = document.getElementById('shaderBgCanvas');
-    const ribbonCanvas = document.getElementById('interactiveBgCanvas');
-    if (!stage || !brandEl || !ribbonCanvas) return;
+    const dustCanvas = document.getElementById('interactiveBgCanvas');
+    if (!stage || !brandEl || !dustCanvas) return;
 
-    const ribbonCtx = ribbonCanvas.getContext('2d');
+    const dustCtx = dustCanvas.getContext('2d');
     const prefersReducedMotion = Boolean(
       window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
     );
 
     const rawText = brandEl.textContent.trim() || 'JorgeJoseContreras.com';
     const dotIdx = rawText.indexOf('.');
-    const UPPER_GLYPHS = 'ABDEHKMNRSX23578';
-    const LOWER_GLYPHS = 'acdemnorstx';
-
-    function randomGlyphFor(ch) {
-      if (ch === '.') return '.';
-      const pool = ch === ch.toUpperCase() ? UPPER_GLYPHS : LOWER_GLYPHS;
-      return pool[Math.floor(Math.random() * pool.length)];
-    }
 
     function lerp(a, b, t) {
       return a + (b - a) * t;
     }
 
-    function mixRgb(c1, c2, t) {
-      return [
-        Math.round(lerp(c1[0], c2[0], t)),
-        Math.round(lerp(c1[1], c2[1], t)),
-        Math.round(lerp(c1[2], c2[2], t))
-      ];
+    function getThemeMode() {
+      return document.documentElement.getAttribute('data-theme') === 'light' ? 1.0 : 0.0;
     }
 
-    function rgbStr(rgb, a) {
-      if (a === undefined) return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
-      return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toFixed(3)})`;
-    }
-
-    function getThemePalette() {
-      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-      if (isLight) {
-        return {
-          isLight: true,
-          targetThemeMix: 1.0,
-          baseRgb: [16, 18, 28],
-          tldRgb: [140, 82, 42],
-          accentStops: [
-            [217, 119, 6],
-            [79, 70, 229],
-            [2, 132, 199]
-          ],
-          filamentStops: [
-            [175, 92, 28],
-            [79, 70, 229],
-            [2, 132, 199]
-          ],
-          filamentAlpha: 0.18,
-          filamentBoostAlpha: 0.40
-        };
-      }
-      return {
-        isLight: false,
-        targetThemeMix: 0.0,
-        baseRgb: [242, 239, 233],
-        tldRgb: [226, 178, 126],
-        accentStops: [
-          [245, 196, 124],
-          [139, 148, 255],
-          [56, 189, 248]
-        ],
-        filamentStops: [
-          [212, 163, 115],
-          [129, 140, 248],
-          [56, 189, 248]
-        ],
-        filamentAlpha: 0.16,
-        filamentBoostAlpha: 0.42
-      };
-    }
-
-    function sampleSpectrum(stops, phase) {
-      const p = ((phase % 1) + 1) % 1;
-      const scaled = p * stops.length;
-      const idx = Math.floor(scaled);
-      const frac = scaled - idx;
-      return mixRgb(stops[idx % stops.length], stops[(idx + 1) % stops.length], frac);
-    }
-
-    // --- Split DOM Characters & Baseline Probe for Exact Metric Synchronization ---
+    // Preserve crisp DOM fallback text & accessible label
     brandEl.innerHTML = '';
     const srText = document.createElement('span');
     srText.className = 'sr-only';
@@ -785,114 +718,16 @@
     const visualRow = document.createElement('span');
     visualRow.className = 'brand-visual-row';
     visualRow.setAttribute('aria-hidden', 'true');
-
-    const baselineProbe = document.createElement('span');
-    baselineProbe.className = 'brand-baseline-probe';
-    visualRow.appendChild(baselineProbe);
-
-    const charStates = [];
-    const nowInit = performance.now();
-
     for (let i = 0; i < rawText.length; i++) {
-      const ch = rawText[i];
-      const wrap = document.createElement('span');
-      wrap.className = 'brand-char-wrap';
-
-      const span = document.createElement('span');
-      span.className = 'brand-char';
-      span.textContent = ch;
-
-      wrap.appendChild(span);
-      visualRow.appendChild(wrap);
-
-      charStates.push({
-        wrap,
-        span,
-        orig: ch,
-        activeGlyph: ch,
-        idx: i,
-        isTld: dotIdx !== -1 && i >= dotIdx,
-        cx: 0,
-        cy: 0,
-        x: 0,
-        y: prefersReducedMotion ? 0 : 24,
-        vx: 0,
-        vy: 0,
-        scale: prefersReducedMotion ? 1 : 0.78,
-        rotX: 0,
-        rotY: 0,
-        rotZ: 0,
-        glow: 0,
-        opacity: prefersReducedMotion ? 1 : 0,
-        startAt: prefersReducedMotion ? 0 : nowInit + 55 + i * 20,
-        scrambleUntil: prefersReducedMotion ? 0 : nowInit + 210 + i * 20,
-        nextSwap: 0
-      });
+      const sp = document.createElement('span');
+      sp.className = 'brand-char' + (dotIdx !== -1 && i >= dotIdx ? ' brand-char-tld' : '');
+      sp.textContent = rawText[i];
+      visualRow.appendChild(sp);
     }
-
     brandEl.appendChild(srText);
     brandEl.appendChild(visualRow);
 
-    let domFontSize = 64;
-    let baselineY = window.innerHeight * 0.5;
-    let brandBounds = { left: 0, right: 0, top: 0, bottom: 0 };
-
-    function measureCharPositions() {
-      domFontSize = parseFloat(window.getComputedStyle(brandEl).fontSize) || 64;
-      charStates.forEach(c => {
-        c.wrap.style.width = '';
-      });
-
-      const probeRect = baselineProbe.getBoundingClientRect();
-      baselineY = probeRect.bottom || probeRect.top;
-
-      charStates.forEach(c => {
-        const rect = c.wrap.getBoundingClientRect();
-        c.cx = rect.left + rect.width * 0.5;
-        c.cy = rect.top + rect.height * 0.5;
-        c.wrap.style.width = rect.width.toFixed(2) + 'px';
-      });
-
-      const bRect = brandEl.getBoundingClientRect();
-      brandBounds = {
-        left: bRect.left,
-        right: bRect.right,
-        top: bRect.top,
-        bottom: bRect.bottom
-      };
-    }
-
-    // --- Exact Euclidean Signed Distance Field (SDF) Atlas Baker ---
-    // Channels per glyph cell (256x256 in 2048x1024 atlas):
-    //   R = Exact Euclidean SDF encoded in [-28px..+28px] -> [0..1], 0.5 = zero contour
-    //   G = Crisp anti-aliased Canvas2D silhouette alpha
-    //   B = Smooth interior crown height [0..1]
-    //   A = Wide velvety drop shadow falloff
-    const ATLAS_W = 2048;
-    const ATLAS_H = 1024;
-    const ATLAS_COLS = 8;
-    const ATLAS_ROWS = 4;
-    const CELL_SIZE = 256;
-    const ATLAS_FONT_SIZE = 154;
-    const CELL_BASELINE_OFFSET = 174;
-    const MAX_SDF_DIST = 28.0;
-
-    const uniqueCharset = [];
-    const charPool = rawText + UPPER_GLYPHS + LOWER_GLYPHS;
-    for (let i = 0; i < charPool.length; i++) {
-      if (!uniqueCharset.includes(charPool[i]) && uniqueCharset.length < ATLAS_COLS * ATLAS_ROWS) {
-        uniqueCharset.push(charPool[i]);
-      }
-    }
-
-    const glyphMap = new Map();
-    uniqueCharset.forEach((ch, idx) => {
-      glyphMap.set(ch, {
-        col: idx % ATLAS_COLS,
-        row: Math.floor(idx / ATLAS_COLS)
-      });
-    });
-
+    // --- High-Resolution Exact Euclidean SDF Word Baker (4096x512 or 2048x512) ---
     function edt1d(f, d, v, z, n) {
       const BIG = 1e20;
       let k = 0;
@@ -923,117 +758,126 @@
       }
     }
 
-    function computeTileEDT(binGrid, outDist, f, d, v, z, size, insideVal) {
+    function computeWordEDT(binGrid, outDist, f, d, v, z, w, h, insideVal) {
       const INF = 1e9;
-      for (let x = 0; x < size; x++) {
-        for (let y = 0; y < size; y++) {
-          f[y] = binGrid[y * size + x] === insideVal ? 0 : INF;
+      for (let x = 0; x < w; x++) {
+        for (let y = 0; y < h; y++) {
+          f[y] = binGrid[y * w + x] === insideVal ? 0 : INF;
         }
-        edt1d(f, d, v, z, size);
-        for (let y = 0; y < size; y++) {
-          outDist[y * size + x] = d[y];
+        edt1d(f, d, v, z, h);
+        for (let y = 0; y < h; y++) {
+          outDist[y * w + x] = d[y];
         }
       }
-      for (let y = 0; y < size; y++) {
-        const row = y * size;
-        for (let x = 0; x < size; x++) {
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
           f[x] = outDist[row + x];
         }
-        edt1d(f, d, v, z, size);
-        for (let x = 0; x < size; x++) {
+        edt1d(f, d, v, z, w);
+        for (let x = 0; x < w; x++) {
           outDist[row + x] = Math.sqrt(d[x]);
         }
       }
     }
 
-    function buildSdfAtlasBytes() {
+    function bakeWordSdfTexture(texW, texH) {
       const c2d = document.createElement('canvas');
-      c2d.width = ATLAS_W;
-      c2d.height = ATLAS_H;
+      c2d.width = texW;
+      c2d.height = texH;
       const actx = c2d.getContext('2d');
       if (!actx) return null;
 
-      actx.clearRect(0, 0, ATLAS_W, ATLAS_H);
+      const testSize = 200;
+      actx.font = `800 ${testSize}px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif`;
+      const measuredW = actx.measureText(rawText).width || (rawText.length * 100);
+      const fontSize = Math.min(Math.floor(texH * 0.72), Math.floor(testSize * ((texW * 0.88) / measuredW)));
+
+      actx.clearRect(0, 0, texW, texH);
       actx.fillStyle = '#ffffff';
       actx.textAlign = 'center';
       actx.textBaseline = 'alphabetic';
-      actx.font = `800 ${ATLAS_FONT_SIZE}px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif`;
+      actx.font = `800 ${fontSize}px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif`;
 
-      uniqueCharset.forEach(ch => {
-        const slot = glyphMap.get(ch);
-        if (!slot) return;
-        const cx = slot.col * CELL_SIZE + CELL_SIZE * 0.5;
-        const by = slot.row * CELL_SIZE + CELL_BASELINE_OFFSET;
-        actx.fillText(ch, cx, by);
-      });
+      const totalW = actx.measureText(rawText).width;
+      const prefixStr = dotIdx !== -1 ? rawText.substring(0, dotIdx) : rawText;
+      const prefixW = actx.measureText(prefixStr).width;
+      const dotU = dotIdx !== -1 ? ((texW * 0.5 - totalW * 0.5 + prefixW - 2) / texW) : 1.1;
 
-      const img = actx.getImageData(0, 0, ATLAS_W, ATLAS_H);
+      const baselinePx = Math.round(texH * 0.64);
+      actx.fillText(rawText, texW * 0.5, baselinePx);
+
+      const img = actx.getImageData(0, 0, texW, texH);
       const src = img.data;
-      const out = new Uint8Array(ATLAS_W * ATLAS_H * 4);
+      const N = texW * texH;
+      const alpha = new Uint8Array(N);
+      const bin = new Uint8Array(N);
 
-      const tileN = CELL_SIZE * CELL_SIZE;
-      const alphaTile = new Uint8Array(tileN);
-      const binTile = new Uint8Array(tileN);
-      const distOut = new Float32Array(tileN);
-      const distIn = new Float32Array(tileN);
-      const f = new Float32Array(CELL_SIZE);
-      const d = new Float32Array(CELL_SIZE);
-      const z = new Float32Array(CELL_SIZE + 1);
-      const v = new Int32Array(CELL_SIZE);
+      let maxContentY = Math.round(texH * 0.72);
+      let minContentY = Math.round(texH * 0.25);
+      let foundBottom = 0;
+      let foundTop = texH;
 
-      uniqueCharset.forEach(ch => {
-        const slot = glyphMap.get(ch);
-        if (!slot) return;
-        const ox = slot.col * CELL_SIZE;
-        const oy = slot.row * CELL_SIZE;
-
-        for (let ty = 0; ty < CELL_SIZE; ty++) {
-          const globalRow = (oy + ty) * ATLAS_W + ox;
-          const tileRow = ty * CELL_SIZE;
-          for (let tx = 0; tx < CELL_SIZE; tx++) {
-            const a = src[(globalRow + tx) * 4 + 3];
-            alphaTile[tileRow + tx] = a;
-            binTile[tileRow + tx] = a >= 128 ? 1 : 0;
+      for (let y = 0; y < texH; y++) {
+        const row = y * texW;
+        for (let x = 0; x < texW; x++) {
+          const i = row + x;
+          const a = src[i * 4 + 3];
+          alpha[i] = a;
+          if (a >= 128) {
+            bin[i] = 1;
+            if (y > foundBottom) foundBottom = y;
+            if (y < foundTop) foundTop = y;
           }
         }
+      }
+      if (foundBottom > foundTop) {
+        maxContentY = foundBottom;
+        minContentY = foundTop;
+      }
 
-        // Compute exact Euclidean distance both outside (bin===1 seeds 0) & inside (bin===0 seeds 0)
-        computeTileEDT(binTile, distOut, f, d, v, z, CELL_SIZE, 1);
-        computeTileEDT(binTile, distIn, f, d, v, z, CELL_SIZE, 0);
+      const maxDim = Math.max(texW, texH);
+      const distOut = new Float32Array(N);
+      const distIn = new Float32Array(N);
+      const f = new Float32Array(maxDim);
+      const d = new Float32Array(maxDim);
+      const z = new Float32Array(maxDim + 1);
+      const v = new Int32Array(maxDim);
 
-        for (let ty = 0; ty < CELL_SIZE; ty++) {
-          const globalRow = (oy + ty) * ATLAS_W + ox;
-          const tileRow = ty * CELL_SIZE;
-          for (let tx = 0; tx < CELL_SIZE; tx++) {
-            const ti = tileRow + tx;
-            const gi = (globalRow + tx) * 4;
-            const aByte = alphaTile[ti];
+      computeWordEDT(bin, distOut, f, d, v, z, texW, texH, 1);
+      computeWordEDT(bin, distIn, f, d, v, z, texW, texH, 0);
 
-            // Sub-pixel edge midpoint correction: inside > 0, outside < 0
-            let sd = binTile[ti] === 1 ? (distIn[ti] - 0.5) : -(distOut[ti] - 0.5);
-            if (aByte > 4 && aByte < 251 && Math.abs(sd) < 1.15) {
-              sd = (aByte / 255.0) - 0.5;
-            }
+      const maxSdfDist = texW >= 4096 ? 44.0 : 24.0;
+      const out = new Uint8Array(N * 4);
 
-            const sdfNorm = Math.min(1.0, Math.max(0.0, 0.5 + sd / (MAX_SDF_DIST * 2.0)));
-            const crown = Math.min(1.0, Math.max(0.0, sd / 14.0));
-            // Smooth cubic falloff outside the contour for soft grounded floor shadow
-            const shT = Math.min(1.0, Math.max(0.0, (sd + MAX_SDF_DIST) / (MAX_SDF_DIST + 1.5)));
-            const shadowAlpha = shT * shT * (3.0 - 2.0 * shT);
-
-            out[gi] = Math.round(sdfNorm * 255);
-            out[gi + 1] = aByte;
-            out[gi + 2] = Math.round(crown * 255);
-            out[gi + 3] = Math.round(shadowAlpha * 255);
-          }
+      for (let i = 0; i < N; i++) {
+        const aByte = alpha[i];
+        let sd = bin[i] === 1 ? (distIn[i] - 0.5) : -(distOut[i] - 0.5);
+        if (aByte > 4 && aByte < 251 && Math.abs(sd) < 1.15) {
+          sd = (aByte / 255.0) - 0.5;
         }
-      });
+        const sdfNorm = Math.min(1.0, Math.max(0.0, 0.5 + sd / (maxSdfDist * 2.0)));
+        const crown = Math.min(1.0, Math.max(0.0, sd / (maxSdfDist * 0.48)));
+        const gi = i * 4;
+        out[gi] = Math.round(sdfNorm * 255);
+        out[gi + 1] = aByte;
+        out[gi + 2] = Math.round(crown * 255);
+        out[gi + 3] = 255;
+      }
 
-      return out;
+      return {
+        bytes: out,
+        texW,
+        texH,
+        maxSdfDist,
+        dotU,
+        minContentY,
+        maxContentY
+      };
     }
 
-    // --- WebGL 2-Pass Pipeline: Pass 1 (Liquid Studio Floor + Caustics) -> Pass 2 (Ray-Cast 3D Sculpted Metals) ---
-    function initWebGLPipeline(canvas) {
+    // --- Unified Photorealistic 3D Ray-Traced Studio Shader Engine ---
+    function initStudioWebGL(canvas) {
       if (!canvas) return null;
       const gl = canvas.getContext('webgl', {
         alpha: false,
@@ -1045,35 +889,11 @@
 
       if (!gl) return null;
 
-      function compileShader(type, src) {
-        const s = gl.createShader(type);
-        gl.shaderSource(s, src);
-        gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-          console.warn('WebGL shader warning:', gl.getShaderInfoLog(s));
-          gl.deleteShader(s);
-          return null;
-        }
-        return s;
-      }
+      const maxTexSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
+      const TEX_W = maxTexSize >= 4096 ? 4096 : 2048;
+      const TEX_H = 512;
 
-      function createProg(vsSrc, fsSrc) {
-        const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
-        const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
-        if (!vs || !fs) return null;
-        const p = gl.createProgram();
-        gl.attachShader(p, vs);
-        gl.attachShader(p, fs);
-        gl.linkProgram(p);
-        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-          console.warn('WebGL link warning:', gl.getProgramInfoLog(p));
-          gl.deleteProgram(p);
-          return null;
-        }
-        return p;
-      }
-
-      const quadVs = `
+      const vsSrc = `
         attribute vec2 a_pos;
         varying vec2 v_uv;
         void main() {
@@ -1082,456 +902,421 @@
         }
       `;
 
-      const bgFs = `
+      const fsSrc = `
         precision highp float;
 
+        uniform sampler2D u_wordSdf;
         uniform vec2 u_resolution;
         uniform float u_time;
         uniform float u_theme;
-        uniform vec2 u_mouse;
-        uniform vec2 u_mouseVel;
+        uniform vec3 u_camPos;
+        uniform vec3 u_lookAt;
+        uniform vec2 u_mouse;       // normalized [0..1] X, Y (Y bottom-up)
         uniform float u_mouseActive;
-        uniform vec4 u_trail[12];
-        uniform vec4 u_waves[4];
+        uniform float u_flash;      // soft studio fill strobe on click
+        uniform float u_apertureFocus; // 0..1 intro camera lens pull
+        uniform vec2 u_wordSize;    // world (width, height) of word texture box
+        uniform float u_sdfScale;   // 2 * maxSdfDist * (worldW / texW)
+        uniform float u_floorY;
+        uniform float u_topY;
+        uniform float u_dotU;
 
-        vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
-        vec2 mod289v2(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
-        vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
+        varying vec2 v_uv;
 
-        float snoise(vec2 v) {
-          const vec4 C = vec4(
-            0.211324865405187,
-            0.366025403784439,
-           -0.577350269189626,
-            0.024390243902439
-          );
-          vec2 i  = floor(v + dot(v, C.yy));
-          vec2 x0 = v - i + dot(i, C.xx);
-          vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-          vec4 x12 = x0.xyxy + C.xxzz;
-          x12.xy -= i1;
-          i = mod289v2(i);
-          vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
-          vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
-          m = m * m;
-          m = m * m;
-          vec3 x = 2.0 * fract(p * C.www) - 1.0;
-          vec3 h = abs(x) - 0.5;
-          vec3 ox = floor(x + 0.5);
-          vec3 a0 = x - ox;
-          m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
-          vec3 g;
-          g.x = a0.x * x0.x + h.x * x0.y;
-          g.yz = a0.yz * x12.xz + h.yz * x12.yw;
-          return 130.0 * dot(m, g);
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
         }
 
-        float fbm(vec2 p) {
-          float value = 0.0;
-          float amp = 0.52;
-          mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+        float valueNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash21(i + vec2(0.0, 0.0)), hash21(i + vec2(1.0, 0.0)), u.x),
+            mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+
+        float fbmStone(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
           for (int i = 0; i < 4; i++) {
-            value += amp * snoise(p);
-            p = rot * p * 2.03 + vec2(17.1, 31.7);
-            amp *= 0.5;
+            v += a * valueNoise(p);
+            p = m * p * 2.04 + vec2(13.7, 29.3);
+            a *= 0.5;
           }
-          return 0.5 + 0.52 * value;
+          return v;
+        }
+
+        // Exact 3D AABB ray-box intersection
+        vec2 intersectAABB(vec3 ro, vec3 rd, vec3 bMin, vec3 bMax) {
+          vec3 safeRd = vec3(
+            abs(rd.x) < 1e-6 ? (rd.x < 0.0 ? -1e-6 : 1e-6) : rd.x,
+            abs(rd.y) < 1e-6 ? (rd.y < 0.0 ? -1e-6 : 1e-6) : rd.y,
+            abs(rd.z) < 1e-6 ? (rd.z < 0.0 ? -1e-6 : 1e-6) : rd.z
+          );
+          vec3 invRd = 1.0 / safeRd;
+          vec3 t0 = (bMin - ro) * invRd;
+          vec3 t1 = (bMax - ro) * invRd;
+          vec3 tmin = min(t0, t1);
+          vec3 tmax = max(t0, t1);
+          return vec2(max(max(tmin.x, tmin.y), tmin.z), min(min(tmax.x, tmax.y), tmax.z));
+        }
+
+        // Exact 3D Word SDF with CNC extruded depth + machined chamfer bevel
+        float evalWordSDF(vec3 p) {
+          vec2 halfBox = u_wordSize * 0.5;
+          vec2 clamped = clamp(p.xy, -halfBox, halfBox);
+          vec2 wordUv = vec2(clamped.x / u_wordSize.x + 0.5, 0.5 - clamped.y / u_wordSize.y);
+          float sdfNorm = texture2D(u_wordSdf, wordUv).r;
+          float sd2d = -(sdfNorm - 0.5) * u_sdfScale;
+          sd2d += length(max(abs(p.xy) - halfBox, 0.0));
+
+          float halfDepth = 0.044;
+          float bevelR = 0.0085;
+          vec2 w = vec2(sd2d + bevelR, abs(p.z) - halfDepth);
+          return min(max(w.x, w.y), 0.0) + length(max(w, 0.0)) - bevelR;
+        }
+
+        vec3 calcWordNormal(vec3 p) {
+          vec2 e = vec2(0.0014, -0.0014);
+          return normalize(
+            e.xyy * evalWordSDF(p + e.xyy) +
+            e.yyx * evalWordSDF(p + e.yyx) +
+            e.yxy * evalWordSDF(p + e.yxy) +
+            e.xxx * evalWordSDF(p + e.xxx)
+          );
+        }
+
+        // Real Studio Photography HDR Environment (Neutral/Warm Overhead Softboxes + Architectural Horizon)
+        vec3 sampleRealStudioEnv(vec3 R, float isLight, float strobe) {
+          float horiz = smoothstep(-0.04, 0.03, R.y);
+          vec3 studioFloor = mix(vec3(0.015, 0.017, 0.022), vec3(0.46, 0.43, 0.38), isLight);
+          vec3 studioCeiling = mix(vec3(0.05, 0.06, 0.08), vec3(0.76, 0.78, 0.82), isLight);
+          vec3 env = mix(studioFloor, studioCeiling, horiz);
+
+          // Main large studio window / overhead softbox card (soft crisp falloff)
+          float topBoxX = smoothstep(0.68, 0.20, abs(R.x + 0.14));
+          float topBoxY = smoothstep(0.10, 0.34, R.y) * smoothstep(0.96, 0.58, R.y);
+          env += vec3(1.55, 1.50, 1.44) * (topBoxX * topBoxY) * (1.0 + strobe * 0.45);
+
+          // Crisp architectural light-strip reflection wrapping curved edges
+          float crispBar = smoothstep(0.12, 0.025, abs(R.y - 0.28 - R.x * 0.14)) * smoothstep(0.92, 0.25, abs(R.x));
+          env += vec3(1.85, 1.84, 1.82) * crispBar * mix(1.0, 0.75, isLight);
+
+          // Subtle side studio reflectors (natural tungsten left + natural sky daylight right)
+          float leftCard = smoothstep(0.42, 0.10, abs(R.x + 0.85)) * smoothstep(0.65, 0.05, abs(R.y - 0.12));
+          float rightCard = smoothstep(0.42, 0.10, abs(R.x - 0.85)) * smoothstep(0.65, 0.05, abs(R.y - 0.08));
+          env += vec3(1.05, 0.90, 0.74) * leftCard * 0.55;
+          env += vec3(0.78, 0.88, 1.05) * rightCard * 0.52;
+
+          return env;
+        }
+
+        // Physical GGX Specular Microfacet BRDF
+        float specGGX(vec3 N, vec3 V, vec3 L, float rough) {
+          vec3 H = normalize(L + V);
+          float a = rough * rough;
+          float a2 = a * a;
+          float NdotH = max(dot(N, H), 0.0);
+          float denom = (NdotH * NdotH) * (a2 - 1.0) + 1.0;
+          return a2 / max(0.0005, 3.14159 * denom * denom);
+        }
+
+        vec3 shadeMetalWord(vec3 pos, vec3 N, vec3 rd, vec3 L_key, vec3 L_cur, float curAtten, float strobe) {
+          vec2 wordUv = vec2(clamp(pos.x / u_wordSize.x + 0.5, 0.0, 1.0), clamp(0.5 - pos.y / u_wordSize.y, 0.0, 1.0));
+          float isTld = smoothstep(u_dotU - 0.0025, u_dotU + 0.0025, wordUv.x);
+
+          // Subtle continuous machined hairline brushing along metal faces (zero pixelated artifacts)
+          float brush = valueNoise(vec2(pos.x * 14.0, pos.y * 460.0)) * 0.65 + valueNoise(vec2(pos.x * 42.0, pos.y * 920.0)) * 0.35 - 0.5;
+          vec3 Nb = normalize(N + vec3(0.0, brush * 0.022, 0.0));
+
+          float isFront = smoothstep(0.42, 0.86, abs(N.z));
+          float bevelEdge = 1.0 - smoothstep(0.15, 0.72, abs(N.z)); // 1 along chamfers & side corners
+
+          // True 3-tap 3D Ambient Occlusion inside letter bowls & crevices
+          float ao = 1.0;
+          ao -= max(0.0, 0.015 - evalWordSDF(pos + N * 0.015)) * 20.0;
+          ao -= max(0.0, 0.036 - evalWordSDF(pos + N * 0.036)) * 9.0;
+          ao = clamp(ao, 0.36, 1.0);
+
+          // Darkening contact occlusion right where letters touch the stone table
+          float floorContactAO = smoothstep(u_floorY, u_floorY + 0.042, pos.y);
+          ao *= mix(0.62, 1.0, floorContactAO);
+
+          // Side wall depth gradient so 3D extrusion thickness reads cleanly
+          float wallFrontness = clamp((pos.z + 0.044) / 0.088, 0.0, 1.0);
+          float extrudeOcc = mix(0.46 + 0.54 * wallFrontness, 1.0, isFront);
+
+          vec3 V = -rd;
+          vec3 R = reflect(rd, Nb);
+          float NdotV = clamp(dot(Nb, V), 0.0, 1.0);
+
+          // Dark Mode: Brushed Raw Titanium + Machined Solid 18K Brass .com
+          vec3 dF0 = mix(vec3(0.56, 0.58, 0.61), vec3(0.86, 0.64, 0.34), isTld);
+          vec3 dDiff = mix(vec3(0.045, 0.047, 0.052), vec3(0.075, 0.052, 0.026), isTld);
+
+          // Light Mode: Bead-Blasted Black Anodized Aluminum / Dark Obsidian + Smoked Bronze .com
+          vec3 lF0 = mix(vec3(0.14, 0.15, 0.18), vec3(0.26, 0.16, 0.09), isTld);
+          vec3 lDiff = mix(vec3(0.022, 0.024, 0.030), vec3(0.075, 0.042, 0.022), isTld);
+          // Machined bare silver chamfer edges on dark anodized light-mode letters!
+          lF0 = mix(lF0, mix(vec3(0.52, 0.54, 0.58), vec3(0.65, 0.45, 0.25), isTld), bevelEdge * 0.42);
+
+          vec3 F0 = mix(dF0, lF0, u_theme);
+          vec3 diffBase = mix(dDiff, lDiff, u_theme);
+
+          // Roughness: polished gleaming chamfer edge (0.10) vs brushed satin face (0.28)
+          float rough = mix(0.28 + brush * 0.05, 0.11, bevelEdge);
+          vec3 F = F0 + (1.0 - F0) * pow(1.0 - NdotV, 5.0);
+
+          vec3 studioRefl = sampleRealStudioEnv(R, u_theme, strobe);
+          // Satin faces integrate broader soft reflection than mirror bevels
+          vec3 envLight = studioRefl * mix(0.52, 1.0, 1.0 - rough * 0.85);
+
+          float diffKey = max(dot(Nb, L_key), 0.0);
+          float specKey = specGGX(Nb, V, L_key, rough) * 0.22 * max(dot(Nb, L_key), 0.0);
+          float specCur = specGGX(Nb, V, L_cur, max(0.08, rough * 0.85)) * 0.26 * max(dot(Nb, L_cur), 0.0) * curAtten;
+
+          vec3 col = diffBase * (0.35 + diffKey * 1.15) * ao * extrudeOcc;
+          col += envLight * F * ao * extrudeOcc;
+          col += F * (specKey * vec3(1.15, 1.12, 1.08) + specCur * vec3(1.10, 1.08, 1.04)) * ao;
+
+          return col;
+        }
+
+        // Ray-traced Soft Penumbra Shadow on Stone Table
+        float calcFloorShadow(vec3 pFloor, vec3 L) {
+          float shadow = 1.0;
+          float t = 0.008;
+          for (int i = 0; i < 16; i++) {
+            vec3 sp = pFloor + L * t;
+            if (sp.y > u_topY + 0.05 || sp.z > 0.09 || sp.z < -1.35) break;
+            float d = evalWordSDF(sp);
+            if (d < 0.0004) return 0.03;
+            shadow = min(shadow, 8.5 * d / t);
+            t += clamp(d, 0.007, 0.042);
+            if (t > 0.85) break;
+          }
+          return clamp(shadow, 0.03, 1.0);
+        }
+
+        // Real Studio Table (Honed Slate in Dark Mode / Warm Limestone in Light Mode) + Reflections + Shadows
+        vec3 shadeStudioFloor(vec3 pFloor, vec3 rd, vec3 L_key, vec3 L_cur, float curAtten, float strobe, vec3 boxMin, vec3 boxMax) {
+          float distZ = abs(pFloor.z);
+          float dofSoft = smoothstep(0.18, 1.85, distZ);
+
+          // Multi-scale real stone mineral grain softened naturally by camera depth-of-field
+          float macroMineral = fbmStone(pFloor.xz * 2.1);
+          float medGrain = fbmStone(pFloor.xz * 22.0);
+          float microPore = valueNoise(pFloor.xz * 145.0);
+
+          float eps = 0.0028;
+          float hC = medGrain + microPore * 0.34 * (1.0 - dofSoft);
+          float hX = fbmStone((pFloor.xz + vec2(eps, 0.0)) * 22.0) + valueNoise((pFloor.xz + vec2(eps, 0.0)) * 145.0) * 0.34 * (1.0 - dofSoft);
+          float hZ = fbmStone((pFloor.xz + vec2(0.0, eps)) * 22.0) + valueNoise((pFloor.xz + vec2(0.0, eps)) * 145.0) * 0.34 * (1.0 - dofSoft);
+
+          float bumpAmp = 0.14 * (1.0 - dofSoft * 0.72);
+          vec3 N_floor = normalize(vec3((hC - hX) / eps * bumpAmp * 0.035, 1.0, (hC - hZ) / eps * bumpAmp * 0.035));
+
+          vec3 dSlate = mix(vec3(0.016, 0.018, 0.022), vec3(0.032, 0.035, 0.042), macroMineral * 0.75 + medGrain * 0.25);
+          dSlate *= 0.88 + microPore * 0.22 * (1.0 - dofSoft);
+
+          vec3 lLimestone = mix(vec3(0.70, 0.67, 0.61), vec3(0.82, 0.79, 0.73), macroMineral * 0.7 + medGrain * 0.3);
+          lLimestone *= 0.93 + microPore * 0.11 * (1.0 - dofSoft);
+
+          vec3 albedo = mix(dSlate, lLimestone, u_theme);
+
+          // Soft Ray-Traced Shadow behind/underneath the 3D letters
+          float sh = 1.0;
+          if (pFloor.z < 0.22 && pFloor.z > -1.35 && abs(pFloor.x) < 1.65) {
+            sh = calcFloorShadow(pFloor + vec3(0.0, 0.003, 0.0), L_key);
+            float contactDist = evalWordSDF(pFloor + vec3(0.0, 0.012, 0.0));
+            float contactAO = smoothstep(0.0, 0.048, contactDist);
+            sh *= mix(0.28, 1.0, contactAO);
+          }
+
+          vec3 V = -rd;
+          float NdotL = max(dot(N_floor, L_key), 0.0);
+          float spotPool = exp(-dot(pFloor.xz * vec2(0.55, 0.85), pFloor.xz * vec2(0.55, 0.85)) * 1.15);
+
+          float floorRough = mix(0.38, 0.56, u_theme) + (0.5 - medGrain) * 0.12;
+          float floorSpec = specGGX(N_floor, V, L_key, floorRough) * 0.065;
+          float curFloorSpec = specGGX(N_floor, V, L_cur, floorRough * 0.9) * 0.08 * curAtten;
+
+          vec3 litFloor = albedo * (0.28 + NdotL * (0.45 + 0.65 * spotPool) * sh) * (1.0 + strobe * 0.18);
+          litFloor += vec3(1.0, 0.97, 0.93) * (floorSpec * sh + curFloorSpec * sh);
+
+          // Real Satin Floor Reflection of the Physical 3D Letters directly on the stone in front!
+          if (pFloor.z > -0.10 && pFloor.z < 1.35 && abs(pFloor.x) < 1.55) {
+            vec3 R_floor = reflect(rd, N_floor);
+            vec2 rHit = intersectAABB(pFloor, R_floor, boxMin, boxMax);
+            if (rHit.x <= rHit.y && rHit.y > 0.0) {
+              float rt = max(0.005, rHit.x);
+              float rMinD = 1e5;
+              vec3 rBest = pFloor + R_floor * rt;
+              bool rFound = false;
+              for (int k = 0; k < 14; k++) {
+                vec3 rp = pFloor + R_floor * rt;
+                float d = evalWordSDF(rp);
+                if (d < rMinD) { rMinD = d; rBest = rp; }
+                if (d < 0.0015) { rBest = rp; rFound = true; break; }
+                rt += max(d * 0.95, 0.0025);
+                if (rt > rHit.y) break;
+              }
+              if (rFound || rMinD < 0.005) {
+                vec3 reflN = calcWordNormal(rBest);
+                vec3 reflCol = shadeMetalWord(rBest, reflN, R_floor, L_key, L_cur, curAtten, strobe);
+                float NdotVf = clamp(dot(N_floor, V), 0.0, 1.0);
+                float fresnelFloor = 0.03 + 0.36 * pow(1.0 - NdotVf, 3.8);
+                float distFade = smoothstep(1.25, 0.0, pFloor.z) * (0.65 + 0.45 * medGrain);
+                float reflAA = rFound ? 1.0 : smoothstep(0.005, 0.0015, rMinD);
+                litFloor = mix(litFloor, reflCol, clamp(fresnelFloor * distFade * reflAA * mix(0.85, 0.38, u_theme), 0.0, 0.55));
+              }
+            }
+          }
+
+          return litFloor;
+        }
+
+        vec3 shadeStudioCyc(vec3 rd, float strobe) {
+          float vGrad = smoothstep(-0.25, 0.55, rd.y);
+          float spotGlow = exp(-dot(rd.xy * vec2(0.85, 1.4), rd.xy * vec2(0.85, 1.4)) * 1.8);
+
+          vec3 dCyc = mix(vec3(0.012, 0.014, 0.018), vec3(0.026, 0.029, 0.036), vGrad);
+          dCyc += vec3(0.024, 0.027, 0.034) * spotGlow * (1.0 + strobe * 0.25);
+
+          vec3 lCyc = mix(vec3(0.76, 0.73, 0.67), vec3(0.90, 0.88, 0.84), vGrad);
+          lCyc += vec3(0.08, 0.08, 0.07) * spotGlow * (1.0 + strobe * 0.15);
+
+          return mix(dCyc, lCyc, u_theme);
+        }
+
+        vec3 renderCameraRay(vec3 ro, vec3 rd, vec3 L_key, vec3 L_cur, float curAtten, float strobe, vec3 boxMin, vec3 boxMax) {
+          float tFloor = rd.y < -0.0005 ? (u_floorY - ro.y) / rd.y : -1.0;
+          bool hasFloor = tFloor > 0.0 && tFloor < 18.0;
+
+          vec3 cycCol = shadeStudioCyc(rd, strobe);
+          vec3 bgCol = cycCol;
+
+          if (hasFloor) {
+            vec3 pFloor = ro + rd * tFloor;
+            // Seamless studio cyclorama curve fade into background behind the table
+            float cycBlend = smoothstep(-0.75, -3.2, pFloor.z);
+            if (cycBlend < 0.995) {
+              vec3 floorCol = shadeStudioFloor(pFloor, rd, L_key, L_cur, curAtten, strobe, boxMin, boxMax);
+              bgCol = mix(floorCol, cycCol, cycBlend);
+            }
+          }
+
+          vec2 wHit = intersectAABB(ro, rd, boxMin, boxMax);
+          if (wHit.x <= wHit.y && wHit.y > 0.0 && (!hasFloor || wHit.x < tFloor)) {
+            float t = max(0.0, wHit.x);
+            float tEnd = hasFloor ? min(wHit.y, tFloor) : wHit.y;
+            float minD = 1e5;
+            vec3 bestPos = ro + rd * t;
+            bool hitWord = false;
+
+            for (int step = 0; step < 34; step++) {
+              vec3 p = ro + rd * t;
+              float d = evalWordSDF(p);
+              if (d < minD) { minD = d; bestPos = p; }
+              if (d < 0.00035) { bestPos = p; hitWord = true; break; }
+              t += max(d * 0.90, 0.0006);
+              if (t > tEnd) break;
+            }
+
+            if (hitWord || minD < 0.0018) {
+              vec3 N = calcWordNormal(bestPos);
+              vec3 metalCol = shadeMetalWord(bestPos, N, rd, L_key, L_cur, curAtten, strobe);
+              float cov = hitWord ? 1.0 : smoothstep(0.0018, 0.00015, minD);
+              return mix(bgCol, metalCol, cov);
+            }
+          }
+
+          return bgCol;
+        }
+
+        vec3 acesFilm(vec3 x) {
+          return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
         }
 
         void main() {
-          vec2 uv = gl_FragCoord.xy / max(u_resolution.xy, vec2(1.0));
           float aspect = u_resolution.x / max(1.0, u_resolution.y);
-          vec2 st = (uv - 0.5) * vec2(aspect, 1.0);
+          vec2 screenP = (v_uv - 0.5) * vec2(aspect, 1.0);
+
+          vec3 ro = u_camPos;
+          vec3 fwd = normalize(u_lookAt - ro);
+          vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+          vec3 up = cross(right, fwd);
+
+          float fovScale = 0.42; // 85mm telephoto studio portrait lens
+          vec3 rd = normalize(fwd + right * (screenP.x * fovScale) + up * (screenP.y * fovScale));
+
           vec2 mSt = (u_mouse - 0.5) * vec2(aspect, 1.0);
+          float curShiftX = (u_mouse.x - 0.5) * u_mouseActive;
+          float curShiftY = (u_mouse.y - 0.5) * u_mouseActive;
 
-          vec2 dm = st - mSt;
-          float dMouse = length(dm);
-          float coreInf = exp(-dMouse * 4.0) * u_mouseActive;
-          float broadInf = exp(-dMouse * 1.9) * u_mouseActive;
+          // Studio overhead key softbox light subtly shifts when interacting
+          vec3 L_key = normalize(vec3(-0.32 + curShiftX * 0.24, 0.86, 0.66 + curShiftY * 0.14));
+          vec3 curLightPos = vec3(mSt.x * 1.8, 0.25 + mSt.y * 1.1, 1.25);
+          vec3 L_cur = normalize(curLightPos);
+          float curAtten = u_mouseActive;
 
-          vec2 swirlDir = dMouse > 0.0005 ? vec2(-dm.y, dm.x) / dMouse : vec2(0.0);
-          vec2 radialDir = dMouse > 0.0005 ? dm / dMouse : vec2(0.0);
+          vec3 boxMin = vec3(-u_wordSize.x * 0.52, u_floorY - 0.004, -0.068);
+          vec3 boxMax = vec3(u_wordSize.x * 0.52, u_topY + 0.032, 0.068);
 
-          vec2 wakeWarp = (radialDir * 0.25 + swirlDir * 0.40) * coreInf - u_mouseVel * 5.0 * broadInf;
-          float mEnergy = coreInf * 0.85 + broadInf * 0.35;
+          vec3 col = renderCameraRay(ro, rd, L_key, L_cur, curAtten, u_flash, boxMin, boxMax);
 
-          for (int i = 0; i < 12; i++) {
-            float life = u_trail[i].z;
-            if (life > 0.01) {
-              vec2 tSt = (u_trail[i].xy - 0.5) * vec2(aspect, 1.0);
-              vec2 dt = st - tSt;
-              float dT = length(dt);
-              float tInf = exp(-dT * 6.8) * life;
-              vec2 tSwirl = dT > 0.001 ? vec2(-dt.y, dt.x) / dT : vec2(0.0);
-              wakeWarp += tSwirl * tInf * (0.14 + u_trail[i].w * 0.16);
-              mEnergy += tInf * 0.22;
-            }
-          }
+          // Smooth optical exposure iris opening on load
+          float exposure = 1.0 - clamp(u_apertureFocus, 0.0, 1.0) * 0.75;
+          col *= exposure;
 
-          float waveGlow = 0.0;
-          for (int i = 0; i < 4; i++) {
-            float wa = u_waves[i].w;
-            if (wa > 0.01) {
-              vec2 wSt = (u_waves[i].xy - 0.5) * vec2(aspect, 1.0);
-              vec2 dw = st - wSt;
-              float dW = length(dw);
-              float ringDist = dW - u_waves[i].z;
-              float ringProfile = exp(-ringDist * ringDist * 95.0) * wa;
-              vec2 wDir = dW > 0.001 ? dw / dW : vec2(0.0);
-              wakeWarp += wDir * ringProfile * 0.22 * sin(ringDist * 26.0);
-              waveGlow += ringProfile;
-            }
-          }
+          // ACES Filmic Tone Mapping + Gamma for authentic photographic highlight roll-off
+          col = acesFilm(col);
+          col = pow(col, vec3(1.0 / 2.2));
 
-          vec2 p = st * 1.52;
-          float t = u_time;
+          // Natural optical lens vignetting
+          vec2 vigUv = v_uv - 0.5;
+          float vignette = clamp(1.0 - dot(vigUv, vigUv) * 0.36, 0.68, 1.0);
+          col *= vignette;
 
-          vec2 q = vec2(
-            fbm(p + vec2(0.0, 0.0) + vec2(0.05, -0.035) * t + wakeWarp * 0.36),
-            fbm(p + vec2(5.2, 1.3) + vec2(-0.04, 0.055) * t - wakeWarp * 0.28)
-          );
-
-          vec2 r = vec2(
-            fbm(p + 2.8 * q + vec2(1.7, 9.2) + 0.095 * t + wakeWarp * 0.85),
-            fbm(p + 2.8 * q + vec2(8.3, 2.8) - 0.08 * t + wakeWarp * 0.85)
-          );
-
-          float f = fbm(p + 2.35 * r + vec2(0.035 * t, -0.025 * t));
-
-          float fold = smoothstep(0.14, 0.88, f);
-          float ridge1 = pow(clamp(1.0 - abs(f - 0.52) * 3.0, 0.0, 1.0), 2.8);
-          float ridge2 = pow(clamp(1.0 - abs(r.x - 0.5) * 3.2, 0.0, 1.0), 3.1);
-          float fineSilk = pow(0.5 + 0.5 * sin(f * 17.5 + r.y * 8.0 - t * 0.5), 6.5);
-          float liquidGlow = clamp(mEnergy * 0.72 + waveGlow * 0.85, 0.0, 1.35);
-
-          // Studio soft spotlight behind hero center for physical cinema separation
-          float stageFocus = exp(-dot(st * vec2(0.75, 1.25), st * vec2(0.75, 1.25)) * 1.35);
-
-          // Dark studio backdrop: velvety midnight liquid silk
-          vec3 dBase = vec3(0.016, 0.020, 0.035);
-          vec3 dSapphire = vec3(0.052, 0.078, 0.175);
-          vec3 dIndigo = vec3(0.26, 0.29, 0.78);
-          vec3 dGold = vec3(0.84, 0.64, 0.44);
-          vec3 dCyan = vec3(0.16, 0.68, 0.90);
-
-          vec3 darkCol = mix(dBase, dSapphire, fold * 0.80);
-          darkCol = mix(darkCol, dIndigo * 0.44, smoothstep(0.35, 0.82, r.x) * 0.50);
-          darkCol += dGold * ridge1 * (0.14 + liquidGlow * 0.24);
-          darkCol += dCyan * ridge2 * (0.10 + liquidGlow * 0.22);
-          darkCol += mix(dGold, dCyan, r.y) * fineSilk * (0.11 + liquidGlow * 0.28);
-          darkCol += vec3(0.95, 0.88, 0.78) * coreInf * (ridge1 + fineSilk * 0.7) * 0.19;
-          darkCol += vec3(0.028, 0.034, 0.056) * stageFocus;
-          darkCol *= clamp(1.0 - dot(st * 0.55, st * 0.55) * 0.46, 0.52, 1.0);
-
-          // Light studio backdrop: bright warm alabaster mineral silk
-          vec3 lBase = vec3(0.978, 0.970, 0.952);
-          vec3 lWarm = vec3(0.910, 0.878, 0.832);
-          vec3 lIndigo = vec3(0.38, 0.36, 0.86);
-          vec3 lAmber = vec3(0.82, 0.50, 0.22);
-          vec3 lSky = vec3(0.10, 0.56, 0.86);
-
-          vec3 lightCol = mix(lBase, lWarm, fold * 0.62);
-          vec3 lTint = mix(lAmber, lIndigo, smoothstep(0.28, 0.74, r.x));
-          lTint = mix(lTint, lSky, smoothstep(0.45, 0.85, q.y) * 0.48);
-          lightCol = mix(lightCol, lTint, (ridge1 * 0.12 + ridge2 * 0.09 + liquidGlow * 0.09));
-          lightCol += vec3(0.11, 0.09, 0.07) * fineSilk * (0.20 + liquidGlow * 0.38);
-          lightCol = mix(lightCol, vec3(1.0, 0.995, 0.985), stageFocus * 0.22 + coreInf * 0.24);
-          lightCol *= clamp(1.0 - dot(st * 0.42, st * 0.42) * 0.12, 0.88, 1.0);
-          lightCol = clamp(lightCol, 0.0, 1.0);
-
-          vec3 col = mix(darkCol, lightCol, u_theme);
-
-          float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-          col += dither * (1.25 / 255.0);
+          // Subtle 35mm optical sensor micro-grain (zero plastic digital flatness)
+          float grain = hash21(gl_FragCoord.xy + fract(u_time * 17.3) * 100.0) - 0.5;
+          col += grain * (1.2 / 255.0);
 
           gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
         }
       `;
 
-      const blitFs = `
-        precision mediump float;
-        uniform sampler2D u_sceneTex;
-        varying vec2 v_uv;
-        void main() {
-          gl_FragColor = texture2D(u_sceneTex, v_uv);
+      function compile(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          console.warn('Studio WebGL compile warning:', gl.getShaderInfoLog(s));
+          gl.deleteShader(s);
+          return null;
         }
-      `;
+        return s;
+      }
 
-      const glyphVs = `
-        attribute vec2 a_ndcPos;
-        attribute vec2 a_local;
-        attribute vec4 a_cellUv;
-        attribute vec4 a_meta; // x: charPhase, y: isTld, z: liftNorm, w: opacity
-        attribute vec4 a_tilt; // x: rotX, y: rotY, z: glow, w: reserved
+      const vs = compile(gl.VERTEX_SHADER, vsSrc);
+      const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+      if (!vs || !fs) return null;
 
-        varying vec2 v_local;
-        varying vec2 v_screenUv;
-        varying vec4 v_cellUv;
-        varying vec4 v_meta;
-        varying vec4 v_tilt;
-
-        void main() {
-          v_local = a_local;
-          v_screenUv = a_ndcPos * 0.5 + 0.5;
-          v_cellUv = a_cellUv;
-          v_meta = a_meta;
-          v_tilt = a_tilt;
-          gl_Position = vec4(a_ndcPos, 0.0, 1.0);
-        }
-      `;
-
-      const glyphFs = `
-        precision highp float;
-
-        uniform sampler2D u_atlas;
-        uniform sampler2D u_sceneTex;
-        uniform vec2 u_resolution;
-        uniform vec2 u_mouse;
-        uniform float u_mouseActive;
-        uniform float u_theme;
-        uniform float u_time;
-        uniform float u_mode; // 0.0 = Grounded Umbra+Penumbra Shadow, 1.0 = True Ray-Marched 3D Sculpted Metal
-        uniform float u_hasScene;
-
-        varying vec2 v_local;
-        varying vec2 v_screenUv;
-        varying vec4 v_cellUv;
-        varying vec4 v_meta;
-        varying vec4 v_tilt;
-
-        // Orthonormal Ry(ry) * Rx(rx) and its transpose inverse
-        mat3 makeRot(float rx, float ry) {
-          float cx = cos(rx), sx = sin(rx);
-          float cy = cos(ry), sy = sin(ry);
-          return mat3(
-            cy,      0.0,     -sy,
-            sy * sx, cx,       cy * sx,
-            sy * cx, -sx,      cy * cx
-          );
-        }
-
-        mat3 makeInvRot(float rx, float ry) {
-          float cx = cos(rx), sx = sin(rx);
-          float cy = cos(ry), sy = sin(ry);
-          return mat3(
-            cy,  sy * sx,  sy * cx,
-            0.0, cx,      -sx,
-           -sy,  cy * sx,  cy * cx
-          );
-        }
-
-        float evalSdf3D(vec3 p, float halfDepth, float bevelR) {
-          vec2 clamped = clamp(p.xy, -0.485, 0.485);
-          vec2 atlasUv = v_cellUv.xy + vec2(clamped.x + 0.5, 0.5 - clamped.y) * v_cellUv.zw;
-          float sdfNorm = texture2D(u_atlas, atlasUv).r;
-          // 56.0 = 2 * MAX_SDF_DIST (28px across 256px cell)
-          float sd2d = -(sdfNorm - 0.5) * (56.0 / 256.0);
-          // Account cleanly if outside clamped tile edges
-          vec2 outEdge = max(abs(p.xy) - 0.485, 0.0);
-          sd2d += length(outEdge);
-
-          // Subtle convex machined crown dome across solid stroke face
-          float crown = clamp(-sd2d, 0.0, 0.045) * 0.14;
-          float zCoord = abs(p.z) - halfDepth - crown;
-
-          // Exact 3D rounded extruded solid (Inigo Quilez opExtrusion + inward opRound bevel)
-          vec2 w = vec2(sd2d + bevelR, zCoord);
-          return min(max(w.x, w.y), 0.0) + length(max(w, 0.0)) - bevelR;
-        }
-
-        vec3 calcNormal3D(vec3 p, float halfDepth, float bevelR) {
-          vec2 e = vec2(0.0020, -0.0020);
-          return normalize(
-            e.xyy * evalSdf3D(p + e.xyy, halfDepth, bevelR) +
-            e.yyx * evalSdf3D(p + e.yyx, halfDepth, bevelR) +
-            e.yxy * evalSdf3D(p + e.yxy, halfDepth, bevelR) +
-            e.xxx * evalSdf3D(p + e.xxx, halfDepth, bevelR)
-          );
-        }
-
-        // Real Studio HDRI Environment Reflection Map (Architectural Softboxes + Horizon + Sky/Floor Bounce)
-        vec3 sampleStudioHDRI(vec3 R, float isLightMode, vec3 liveEnv) {
-          // Sharp architectural studio horizon split gives metal authentic chrome realism
-          float horizon = smoothstep(-0.07, 0.04, R.y);
-          vec3 groundBounce = mix(vec3(0.03, 0.035, 0.06), vec3(0.32, 0.30, 0.28), isLightMode);
-          vec3 skyBase = mix(vec3(0.07, 0.09, 0.16), vec3(0.62, 0.66, 0.76), isLightMode);
-          vec3 env = mix(groundBounce, skyBase, horizon);
-
-          // Primary overhead architectural softbox key panel
-          float mainPanelX = smoothstep(0.62, 0.18, abs(R.x + 0.12));
-          float mainPanelY = smoothstep(0.08, 0.36, R.y) * smoothstep(0.95, 0.55, R.y);
-          float mainSoftbox = mainPanelX * mainPanelY;
-
-          // Narrow crisp studio specular strip highlight
-          float stripSpec = smoothstep(0.18, 0.04, abs(R.y - 0.34 - R.x * 0.18)) * smoothstep(0.85, 0.2, abs(R.x));
-
-          // Left warm champagne studio rim strip + Right cool cyan/cobalt rim strip
-          float leftStrip = smoothstep(0.45, 0.12, abs(R.x + 0.82)) * smoothstep(0.65, 0.1, abs(R.y));
-          float rightStrip = smoothstep(0.45, 0.12, abs(R.x - 0.82)) * smoothstep(0.65, 0.1, abs(R.y));
-
-          env += vec3(1.0, 0.98, 0.95) * (mainSoftbox * 1.15 + stripSpec * 0.95);
-          env += vec3(0.98, 0.78, 0.52) * leftStrip * 0.85;
-          env += vec3(0.42, 0.76, 1.0) * rightStrip * 0.80;
-
-          // Blend live fluid caustics reflected from the studio floor
-          env = mix(env, env + liveEnv * mix(1.4, 0.45, isLightMode), 0.35);
-          return env;
-        }
-
-        void main() {
-          float opacity = v_meta.w;
-          if (opacity < 0.01) discard;
-
-          // --- PASS 2A: Physically Grounded Umbra + Penumbra Cast Shadow ---
-          if (u_mode < 0.5) {
-            vec2 atlasUv = v_cellUv.xy + vec2(v_local.x + 0.5, 0.5 - v_local.y) * v_cellUv.zw;
-            vec4 gTex = texture2D(u_atlas, atlasUv);
-            float sh = pow(gTex.a, 1.45);
-            if (sh < 0.008) discard;
-            float lift = v_meta.z;
-            vec3 darkShCol = vec3(0.006, 0.008, 0.018);
-            vec3 lightShCol = vec3(0.05, 0.06, 0.11);
-            vec3 shCol = mix(darkShCol, lightShCol, u_theme);
-            float shAlpha = sh * opacity * mix(0.72 - lift * 0.16, 0.45 - lift * 0.10, u_theme);
-            gl_FragColor = vec4(shCol, clamp(shAlpha, 0.0, 0.88));
-            return;
-          }
-
-          // --- PASS 2B: True 3D Perspective Ray-Marched Extruded Sculpted Letters ---
-          float aspect = u_resolution.x / max(1.0, u_resolution.y);
-          vec2 pSt = (v_screenUv - 0.5) * vec2(aspect, 1.0);
-          vec2 mSt = (u_mouse - 0.5) * vec2(aspect, 1.0);
-
-          // Telephoto perspective camera ray looking cleanly through letter midplane
-          vec3 worldRd = normalize(vec3(pSt.x * 0.48, pSt.y * 0.48, -1.0));
-
-          float rx = v_tilt.x;
-          float ry = v_tilt.y;
-          mat3 rotM = makeRot(rx, ry);
-          mat3 invM = makeInvRot(rx, ry);
-
-          vec3 ro = invM * vec3(v_local, 0.0);
-          vec3 rd = normalize(invM * worldRd);
-
-          float lift = v_meta.z;
-          float halfDepth = 0.048 + lift * 0.010;
-          float bevelR = 0.013;
-
-          float t = -0.24;
-          float minD = 1e5;
-          vec3 bestPos = ro + rd * t;
-          bool hit = false;
-
-          for (int step = 0; step < 36; step++) {
-            vec3 pos = ro + rd * t;
-            float d = evalSdf3D(pos, halfDepth, bevelR);
-            if (d < minD) {
-              minD = d;
-              bestPos = pos;
-            }
-            if (d < 0.0004) {
-              bestPos = pos;
-              hit = true;
-              break;
-            }
-            t += max(d * 0.90, 0.0008);
-            if (t > 0.24) break;
-          }
-
-          // Smooth anti-aliased sub-pixel silhouette coverage on outer boundaries
-          float coverage = hit ? 1.0 : smoothstep(0.0030, 0.0001, minD);
-          if (coverage < 0.005) discard;
-
-          vec3 N_local = calcNormal3D(bestPos, halfDepth, bevelR);
-          // Smooth continuous hairline brushed-metal micro-grain (zero blocky pixels)
-          float brush = sin(bestPos.y * 680.0) * 0.55 + sin(bestPos.y * 1240.0 + bestPos.x * 16.0) * 0.45;
-          N_local = normalize(N_local + vec3(0.0, brush * 0.022, 0.0));
-          vec3 N = normalize(rotM * N_local);
-
-          // Real 3-tap 3D Ambient Occlusion inside corners & recessed side walls
-          float ao = 1.0;
-          ao -= max(0.0, 0.018 - evalSdf3D(bestPos + N_local * 0.018, halfDepth, bevelR)) * 18.0;
-          ao -= max(0.0, 0.040 - evalSdf3D(bestPos + N_local * 0.040, halfDepth, bevelR)) * 8.0;
-          ao = clamp(ao, 0.42, 1.0);
-
-          // Separate sculpted front face vs machined 3D extruded side wall depth shading
-          float isFrontFace = smoothstep(0.35, 0.82, N_local.z);
-          float wallDepthFactor = clamp((bestPos.z + halfDepth) / max(0.001, 2.0 * halfDepth), 0.0, 1.0);
-          float depthShade = mix(0.42 + 0.58 * wallDepthFactor, 1.0, isFrontFace);
-
-          vec3 V = -worldRd;
-          vec3 R = reflect(-V, N);
-
-          vec3 liveEnv = vec3(0.0);
-          if (u_hasScene > 0.5) {
-            vec2 reflectUv = clamp(v_screenUv + R.xy * 0.18, 0.002, 0.998);
-            liveEnv = texture2D(u_sceneTex, reflectUv).rgb;
-          }
-
-          vec3 studioEnv = sampleStudioHDRI(R, u_theme, liveEnv);
-
-          // Overhead Studio Key + Interactive Moving Cursor Light
-          vec3 L_key = normalize(vec3(-0.35, 0.72, 0.80));
-          vec2 dCur = mSt - pSt;
-          float curDist = length(dCur);
-          vec3 L_cur = normalize(vec3(dCur.x * 2.5, dCur.y * 2.5, 0.45));
-          float curAtten = exp(-curDist * 2.1) * u_mouseActive;
-
-          float NdotV = clamp(dot(N, V), 0.0, 1.0);
-          float fresnel = pow(1.0 - NdotV, 3.2);
-          float diffKey = max(dot(N, L_key), 0.0);
-
-          vec3 H_key = normalize(L_key + V);
-          vec3 H_cur = normalize(L_cur + V);
-          float specKey = pow(max(dot(N, H_key), 0.0), 52.0);
-          float specCur = pow(max(dot(N, H_cur), 0.0), 68.0) * curAtten;
-          float specBroadCur = pow(max(dot(N, H_cur), 0.0), 14.0) * curAtten;
-
-          float charPhase = v_meta.x;
-          float isTld = v_meta.y;
-          float glow = v_tilt.z;
-
-          vec3 rimSpectrum = mix(
-            vec3(0.98, 0.78, 0.50),
-            vec3(0.35, 0.78, 1.0),
-            0.5 + 0.5 * sin(charPhase * 6.283 + u_time * 0.85)
-          );
-
-          // --- Material A (Dark Mode): Machined Brushed Titanium-Platinum + Anodized Gold .com ---
-          vec3 dFrontSilver = mix(vec3(0.76, 0.78, 0.84), vec3(0.95, 0.94, 0.90), diffKey * 0.85);
-          vec3 dFrontGold = mix(vec3(0.68, 0.48, 0.28), vec3(0.96, 0.78, 0.52), diffKey * 0.90);
-          vec3 dSideSilver = vec3(0.28, 0.31, 0.40);
-          vec3 dSideGold = vec3(0.36, 0.24, 0.14);
-
-          vec3 dBase = mix(mix(dSideSilver, dSideGold, isTld), mix(dFrontSilver, dFrontGold, isTld), isFrontFace);
-          vec3 darkCol = dBase * depthShade * ao;
-          // Mirror-like studio softbox reflection across bevels and metallic face
-          darkCol = mix(darkCol, studioEnv * mix(vec3(0.95), vec3(1.0, 0.85, 0.65), isTld), mix(0.32, 0.82, fresnel));
-          darkCol += vec3(1.0, 0.98, 0.95) * (specKey * 0.62 + specCur * 1.15);
-          darkCol += rimSpectrum * (specBroadCur * 0.22 + fresnel * (0.20 + curAtten * 0.42 + glow * 0.38));
-
-          // --- Material B (Light Mode): Machined Black Obsidian Chrome + Smoked Bronze .com ---
-          vec3 lFrontObsidian = mix(vec3(0.032, 0.036, 0.055), vec3(0.105, 0.118, 0.165), diffKey * 0.85);
-          vec3 lFrontBronze = mix(vec3(0.16, 0.085, 0.045), vec3(0.38, 0.21, 0.10), diffKey * 0.88);
-          vec3 lSideObsidian = vec3(0.018, 0.020, 0.032);
-          vec3 lSideBronze = vec3(0.10, 0.055, 0.030);
-
-          vec3 lBase = mix(mix(lSideObsidian, lSideBronze, isTld), mix(lFrontObsidian, lFrontBronze, isTld), isFrontFace);
-          vec3 lightCol = lBase * depthShade * ao;
-          // Crisp studio softbox reflections gleam across dark obsidian bevel chamfers
-          lightCol = mix(lightCol, studioEnv * mix(vec3(0.85, 0.88, 0.96), vec3(0.98, 0.78, 0.56), isTld), mix(0.12, 0.76, fresnel));
-          lightCol += vec3(1.0, 0.99, 0.98) * (specKey * 0.85 + specCur * 1.20);
-          lightCol += mix(vec3(0.32, 0.36, 0.96), vec3(0.92, 0.56, 0.22), isTld) * (specBroadCur * 0.20 + fresnel * (0.28 + curAtten * 0.52 + glow * 0.38));
-
-          vec3 col = mix(darkCol, lightCol, u_theme);
-          gl_FragColor = vec4(clamp(col, 0.0, 1.0), coverage * opacity);
-        }
-      `;
-
-      const bgProg = createProg(quadVs, bgFs);
-      const blitProg = createProg(quadVs, blitFs);
-      const glyphProg = createProg(glyphVs, glyphFs);
-      if (!bgProg || !blitProg || !glyphProg) return null;
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.warn('Studio WebGL link warning:', gl.getProgramInfoLog(prog));
+        gl.deleteProgram(prog);
+        return null;
+      }
 
       const quadBuf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
@@ -1541,137 +1326,113 @@
         gl.STATIC_DRAW
       );
 
-      const glyphBuf = gl.createBuffer();
+      const posAttr = gl.getAttribLocation(prog, 'a_pos');
+      gl.enableVertexAttribArray(posAttr);
+      gl.vertexAttribPointer(posAttr, 2, gl.FLOAT, false, 0, 0);
 
-      const atlasTex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      const wordTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, wordTex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-
-      function uploadAtlas() {
-        const bytes = buildSdfAtlasBytes();
-        if (!bytes) return false;
-        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ATLAS_W, ATLAS_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
-        gl.generateMipmap(gl.TEXTURE_2D);
-        return true;
-      }
-
-      if (!uploadAtlas()) return null;
-
-      const sceneFbo = gl.createFramebuffer();
-      const sceneTex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, sceneTex);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
-      const STRIDE_FLOATS = 16;
-
-      const pipeline = {
-        gl,
-        bgProg,
-        blitProg,
-        glyphProg,
-        quadBuf,
-        glyphBuf,
-        atlasTex,
-        sceneFbo,
-        sceneTex,
-        hasFbo: false,
-        STRIDE_FLOATS,
-        uploadAtlas,
-        resizeFbo(w, h) {
-          gl.bindTexture(gl.TEXTURE_2D, sceneTex);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
-          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
-          pipeline.hasFbo = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        },
-        bgLocs: {
-          resolution: gl.getUniformLocation(bgProg, 'u_resolution'),
-          time: gl.getUniformLocation(bgProg, 'u_time'),
-          theme: gl.getUniformLocation(bgProg, 'u_theme'),
-          mouse: gl.getUniformLocation(bgProg, 'u_mouse'),
-          mouseVel: gl.getUniformLocation(bgProg, 'u_mouseVel'),
-          mouseActive: gl.getUniformLocation(bgProg, 'u_mouseActive'),
-          trail: gl.getUniformLocation(bgProg, 'u_trail'),
-          waves: gl.getUniformLocation(bgProg, 'u_waves'),
-          posAttr: gl.getAttribLocation(bgProg, 'a_pos')
-        },
-        blitLocs: {
-          sceneTex: gl.getUniformLocation(blitProg, 'u_sceneTex'),
-          posAttr: gl.getAttribLocation(blitProg, 'a_pos')
-        },
-        glyphLocs: {
-          atlas: gl.getUniformLocation(glyphProg, 'u_atlas'),
-          sceneTex: gl.getUniformLocation(glyphProg, 'u_sceneTex'),
-          resolution: gl.getUniformLocation(glyphProg, 'u_resolution'),
-          mouse: gl.getUniformLocation(glyphProg, 'u_mouse'),
-          mouseActive: gl.getUniformLocation(glyphProg, 'u_mouseActive'),
-          theme: gl.getUniformLocation(glyphProg, 'u_theme'),
-          time: gl.getUniformLocation(glyphProg, 'u_time'),
-          mode: gl.getUniformLocation(glyphProg, 'u_mode'),
-          hasScene: gl.getUniformLocation(glyphProg, 'u_hasScene'),
-          ndcPosAttr: gl.getAttribLocation(glyphProg, 'a_ndcPos'),
-          localAttr: gl.getAttribLocation(glyphProg, 'a_local'),
-          cellUvAttr: gl.getAttribLocation(glyphProg, 'a_cellUv'),
-          metaAttr: gl.getAttribLocation(glyphProg, 'a_meta'),
-          tiltAttr: gl.getAttribLocation(glyphProg, 'a_tilt')
-        },
-        trailData: new Float32Array(12 * 4),
-        wavesData: new Float32Array(4 * 4),
-        shadowVerts: new Float32Array(rawText.length * 6 * STRIDE_FLOATS),
-        letterVerts: new Float32Array(rawText.length * 6 * STRIDE_FLOATS)
+      const WORLD_WORD_W = 2.40;
+      const state = {
+        wordW: WORLD_WORD_W,
+        wordH: WORLD_WORD_W * (TEX_H / TEX_W),
+        sdfScale: 0.04,
+        floorY: -0.11,
+        topY: 0.14,
+        dotU: 0.8
       };
 
-      return pipeline;
+      function uploadSdf(w, h) {
+        const baked = bakeWordSdfTexture(w, h);
+        if (!baked) return false;
+        gl.bindTexture(gl.TEXTURE_2D, wordTex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, baked.texW, baked.texH, 0, gl.RGBA, gl.UNSIGNED_BYTE, baked.bytes);
+
+        state.wordW = WORLD_WORD_W;
+        state.wordH = WORLD_WORD_W * (baked.texH / baked.texW);
+        state.sdfScale = (2.0 * baked.maxSdfDist) * (WORLD_WORD_W / baked.texW);
+        state.floorY = (0.5 - baked.maxContentY / baked.texH) * state.wordH - 0.002;
+        state.topY = (0.5 - baked.minContentY / baked.texH) * state.wordH;
+        state.dotU = baked.dotU;
+        return true;
+      }
+
+      // Fast immediate bake at 2048x512 if webfont isn't loaded yet, or full 4K 4096x512 right away
+      const fontReady = Boolean(document.fonts && document.fonts.check && document.fonts.check('800 180px "Plus Jakarta Sans"'));
+      if (!uploadSdf(fontReady ? TEX_W : 2048, TEX_H)) return null;
+
+      return {
+        gl,
+        prog,
+        wordTex,
+        TEX_W,
+        TEX_H,
+        state,
+        uploadFullRes() {
+          return uploadSdf(TEX_W, TEX_H);
+        },
+        locs: {
+          wordSdf: gl.getUniformLocation(prog, 'u_wordSdf'),
+          resolution: gl.getUniformLocation(prog, 'u_resolution'),
+          time: gl.getUniformLocation(prog, 'u_time'),
+          theme: gl.getUniformLocation(prog, 'u_theme'),
+          camPos: gl.getUniformLocation(prog, 'u_camPos'),
+          lookAt: gl.getUniformLocation(prog, 'u_lookAt'),
+          mouse: gl.getUniformLocation(prog, 'u_mouse'),
+          mouseActive: gl.getUniformLocation(prog, 'u_mouseActive'),
+          flash: gl.getUniformLocation(prog, 'u_flash'),
+          apertureFocus: gl.getUniformLocation(prog, 'u_apertureFocus'),
+          wordSize: gl.getUniformLocation(prog, 'u_wordSize'),
+          sdfScale: gl.getUniformLocation(prog, 'u_sdfScale'),
+          floorY: gl.getUniformLocation(prog, 'u_floorY'),
+          topY: gl.getUniformLocation(prog, 'u_topY'),
+          dotU: gl.getUniformLocation(prog, 'u_dotU')
+        }
+      };
     }
 
-    const webgl = initWebGLPipeline(shaderCanvas);
-    if (webgl) {
+    const studio = initStudioWebGL(shaderCanvas);
+    if (studio) {
       stage.classList.add('webgl-type-active');
     }
 
-    let palette = getThemePalette();
-    let currentThemeMix = palette.targetThemeMix;
+    let currentTheme = getThemeMode();
+    let targetTheme = currentTheme;
     const themeObserver = new MutationObserver(() => {
-      palette = getThemePalette();
+      targetTheme = getThemeMode();
     });
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
     let vw = window.innerWidth;
     let vh = window.innerHeight;
-    let filaments = [];
-    const trail = [];
-    const sparks = [];
-    const shockwaves = [];
 
-    function createFilament(randomPos = true) {
-      const x = randomPos ? Math.random() * vw : (Math.random() < 0.5 ? -8 : vw + 8);
-      const y = Math.random() * vh;
-      return {
-        x,
-        y,
-        vx: 0,
-        vy: 0,
-        speedBias: 0.72 + Math.random() * 0.75,
-        maxLen: 24 + Math.floor(Math.random() * 14),
-        pts: [{ x, y }],
-        width: 0.45 + Math.random() * 0.75,
-        colorIdx: Math.floor(Math.random() * 3),
-        phase: Math.random() * Math.PI * 2,
-        energy: 0
-      };
+    // Ultra-subtle natural studio air dust motes (out-of-focus depth bokeh specks, zero CGI lines)
+    const dustMotes = [];
+    function initDust() {
+      dustMotes.length = 0;
+      const count = prefersReducedMotion ? 0 : Math.min(26, Math.max(12, Math.floor((vw * vh) / 65000)));
+      for (let i = 0; i < count; i++) {
+        dustMotes.push({
+          x: Math.random() * vw,
+          y: Math.random() * vh,
+          depth: 0.2 + Math.random() * 0.8,
+          r: 1.5 + Math.random() * 5.0,
+          vx: (Math.random() - 0.5) * 0.14,
+          vy: -0.05 - Math.random() * 0.12,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.018 + Math.random() * 0.032
+        });
+      }
     }
 
-    function resizeCanvases() {
+    function resizeView() {
       vw = window.innerWidth;
       vh = window.innerHeight;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1679,43 +1440,31 @@
       if (shaderCanvas) {
         shaderCanvas.width = Math.max(1, Math.floor(vw * dpr));
         shaderCanvas.height = Math.max(1, Math.floor(vh * dpr));
-        if (webgl) {
-          webgl.gl.viewport(0, 0, shaderCanvas.width, shaderCanvas.height);
-          webgl.resizeFbo(shaderCanvas.width, shaderCanvas.height);
+        if (studio) {
+          studio.gl.viewport(0, 0, shaderCanvas.width, shaderCanvas.height);
         }
       }
 
-      if (ribbonCtx) {
-        ribbonCanvas.width = Math.max(1, Math.floor(vw * dpr));
-        ribbonCanvas.height = Math.max(1, Math.floor(vh * dpr));
-        ribbonCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (dustCtx) {
+        dustCanvas.width = Math.max(1, Math.floor(vw * dpr));
+        dustCanvas.height = Math.max(1, Math.floor(vh * dpr));
+        dustCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
 
-      const targetFilaments = prefersReducedMotion
-        ? 18
-        : Math.max(48, Math.min(92, Math.floor((vw * vh) / 18000)));
-
-      if (filaments.length < targetFilaments) {
-        while (filaments.length < targetFilaments) filaments.push(createFilament(true));
-      } else if (filaments.length > targetFilaments) {
-        filaments.length = targetFilaments;
-      }
-
-      measureCharPositions();
+      initDust();
     }
 
-    resizeCanvases();
+    resizeView();
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
-        if (webgl) webgl.uploadAtlas();
-        measureCharPositions();
+        if (studio) studio.uploadFullRes();
       });
     }
 
     let resizeRaf = null;
     window.addEventListener('resize', () => {
       if (resizeRaf) cancelAnimationFrame(resizeRaf);
-      resizeRaf = requestAnimationFrame(resizeCanvases);
+      resizeRaf = requestAnimationFrame(resizeView);
     });
 
     const pointer = {
@@ -1723,74 +1472,34 @@
       rawY: vh * 0.5,
       x: vw * 0.5,
       y: vh * 0.5,
-      prevX: vw * 0.5,
-      prevY: vh * 0.5,
-      vx: 0,
-      vy: 0,
       active: false,
-      haloOpacity: 0
+      activeMix: 0,
+      camX: 0,
+      camY: 0
     };
 
-    function spawnShockwave(x, y, maxRadius = 420) {
-      shockwaves.push({ x, y, radius: 6, maxRadius, alpha: 1 });
-      if (shockwaves.length > 4) shockwaves.shift();
-    }
+    let studioFlash = 0;
+    let apertureBlur = prefersReducedMotion ? 0 : 1.0;
 
-    function triggerWordRipple(clientX) {
-      if (prefersReducedMotion) return;
-      let originIdx = Math.floor(charStates.length / 2);
-      let bestDist = Infinity;
-      charStates.forEach((c, idx) => {
-        const d = Math.abs(c.cx - clientX);
-        if (d < bestDist) {
-          bestDist = d;
-          originIdx = idx;
-        }
-      });
-
-      charStates.forEach((c, idx) => {
-        const delay = Math.abs(idx - originIdx) * 26;
-        setTimeout(() => {
-          c.vy -= 5.6;
-          c.glow = 1.0;
-          c.rotX -= 0.25;
-          c.scrambleUntil = performance.now() + 180;
-          c.nextSwap = 0;
-        }, delay);
-      });
-
-      const hitChar = charStates[originIdx];
-      spawnShockwave(hitChar ? hitChar.cx : clientX, hitChar ? hitChar.cy : vh * 0.5, 480);
-    }
-
-    function onPointerMove(clientX, clientY) {
-      pointer.rawX = clientX;
-      pointer.rawY = clientY;
+    function onMove(cx, cy) {
+      pointer.rawX = cx;
+      pointer.rawY = cy;
       if (!pointer.active) {
-        pointer.x = clientX;
-        pointer.y = clientY;
-        pointer.prevX = clientX;
-        pointer.prevY = clientY;
+        pointer.x = cx;
+        pointer.y = cy;
       }
       pointer.active = true;
     }
 
     stage.addEventListener('pointermove', e => {
-      onPointerMove(e.clientX, e.clientY);
+      onMove(e.clientX, e.clientY);
     }, { passive: true });
 
     stage.addEventListener('pointerdown', e => {
-      onPointerMove(e.clientX, e.clientY);
-      spawnShockwave(e.clientX, e.clientY, 440);
-
-      const brandRect = brandEl.getBoundingClientRect();
-      if (
-        e.clientX >= brandRect.left - 36 &&
-        e.clientX <= brandRect.right + 36 &&
-        e.clientY >= brandRect.top - 36 &&
-        e.clientY <= brandRect.bottom + 36
-      ) {
-        triggerWordRipple(e.clientX);
+      onMove(e.clientX, e.clientY);
+      if (!prefersReducedMotion) {
+        studioFlash = 1.0;
+        apertureBlur = Math.max(apertureBlur, 0.25);
       }
     }, { passive: true });
 
@@ -1802,481 +1511,93 @@
       pointer.active = false;
     });
 
-    brandEl.setAttribute('tabindex', '0');
-    brandEl.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        triggerWordRipple(vw * 0.5);
-      }
-    });
-
     let time = 0;
     let rafId = null;
 
-    function writeGlyphQuad(buf, quadIdx, centerX, centerY, quadSize, rotDeg, u0, v0, du, dv, charPhase, isTld, liftNorm, opacity, rotX, rotY, glow) {
-      const half = quadSize * 0.5;
-      const rad = (rotDeg * Math.PI) / 180;
-      const cosR = Math.cos(rad);
-      const sinR = Math.sin(rad);
+    function renderFrame() {
+      pointer.x = lerp(pointer.x, pointer.rawX, 0.14);
+      pointer.y = lerp(pointer.y, pointer.rawY, 0.14);
+      pointer.activeMix = lerp(pointer.activeMix, pointer.active ? 1.0 : 0.0, 0.06);
+      currentTheme = lerp(currentTheme, targetTheme, 0.12);
+      studioFlash *= 0.90;
+      apertureBlur = lerp(apertureBlur, 0.0, 0.065);
 
-      function toNdcX(px) { return (px / vw) * 2.0 - 1.0; }
-      function toNdcY(py) { return 1.0 - (py / vh) * 2.0; }
+      // Physical 3D cinema gimbal camera parallax driven smoothly by mouse
+      const normX = (pointer.x / Math.max(1, vw) - 0.5) * 2.0;
+      const normY = (pointer.y / Math.max(1, vh) - 0.5) * 2.0;
+      const targetCamX = prefersReducedMotion ? 0 : normX * 0.42 * pointer.activeMix + Math.sin(time * 0.35) * 0.025;
+      const targetCamY = prefersReducedMotion ? 0 : -normY * 0.20 * pointer.activeMix + Math.cos(time * 0.28) * 0.012;
+      pointer.camX = lerp(pointer.camX, targetCamX, 0.09);
+      pointer.camY = lerp(pointer.camY, targetCamY, 0.09);
 
-      function cornerNdc(lx, ly) {
-        const rx = lx * cosR - ly * sinR;
-        const ry = lx * sinR + ly * cosR;
-        return [toNdcX(centerX + rx), toNdcY(centerY + ry)];
-      }
+      const aspect = vw / Math.max(1, vh);
+      const baseDist = 2.85 / Math.max(0.40, Math.min(1.0, aspect * 1.16));
 
-      const pTL = cornerNdc(-half, -half);
-      const pTR = cornerNdc(half, -half);
-      const pBL = cornerNdc(-half, half);
-      const pBR = cornerNdc(half, half);
-
-      // a_local: (-0.5..+0.5), +Y UP in 3D space
-      const verts = [
-        pBL[0], pBL[1], -0.5, -0.5,
-        pBR[0], pBR[1],  0.5, -0.5,
-        pTL[0], pTL[1], -0.5,  0.5,
-        pTL[0], pTL[1], -0.5,  0.5,
-        pBR[0], pBR[1],  0.5, -0.5,
-        pTR[0], pTR[1],  0.5,  0.5
-      ];
-
-      let base = quadIdx * 6 * 16;
-      for (let v = 0; v < 6; v++) {
-        const s = v * 4;
-        buf[base++] = verts[s];
-        buf[base++] = verts[s + 1];
-        buf[base++] = verts[s + 2];
-        buf[base++] = verts[s + 3];
-        buf[base++] = u0;
-        buf[base++] = v0;
-        buf[base++] = du;
-        buf[base++] = dv;
-        buf[base++] = charPhase;
-        buf[base++] = isTld;
-        buf[base++] = liftNorm;
-        buf[base++] = opacity;
-        buf[base++] = rotX;
-        buf[base++] = rotY;
-        buf[base++] = glow;
-        buf[base++] = 0.0;
-      }
-    }
-
-    function updateSceneAndPhysics(now) {
-      pointer.prevX = pointer.x;
-      pointer.prevY = pointer.y;
-      pointer.x = lerp(pointer.x, pointer.rawX, 0.22);
-      pointer.y = lerp(pointer.y, pointer.rawY, 0.22);
-      pointer.vx = pointer.x - pointer.prevX;
-      pointer.vy = pointer.y - pointer.prevY;
-      pointer.haloOpacity = lerp(pointer.haloOpacity, pointer.active ? 1 : 0, 0.08);
-      currentThemeMix = lerp(currentThemeMix, palette.targetThemeMix, 0.1);
-
-      const speed = Math.hypot(pointer.vx, pointer.vy);
-      stage.style.setProperty('--cx-px', pointer.x.toFixed(1) + 'px');
-      stage.style.setProperty('--cy-px', pointer.y.toFixed(1) + 'px');
-      stage.style.setProperty('--halo-opacity', pointer.haloOpacity.toFixed(3));
-
-      if (pointer.active && !prefersReducedMotion && speed > 0.5) {
-        trail.push({ x: pointer.x, y: pointer.y, life: 1.0, speed: Math.min(1, speed / 30) });
-        if (trail.length > 12) trail.shift();
-
-        if (speed > 4.2 && sparks.length < 44) {
-          sparks.push({
-            x: pointer.x + (Math.random() - 0.5) * 14,
-            y: pointer.y + (Math.random() - 0.5) * 14,
-            vx: -pointer.vx * 0.14 + (Math.random() - 0.5) * 1.1,
-            vy: -pointer.vy * 0.14 + (Math.random() - 0.5) * 1.1,
-            size: 0.75 + Math.random() * 1.1,
-            life: 1.0,
-            colorIdx: Math.floor(Math.random() * 3)
-          });
-        }
-      }
-
-      for (let i = trail.length - 1; i >= 0; i--) {
-        trail[i].life -= 0.032;
-        if (trail[i].life <= 0) trail.splice(i, 1);
-      }
-
-      for (let i = shockwaves.length - 1; i >= 0; i--) {
-        const sw = shockwaves[i];
-        sw.radius += 11.5;
-        sw.alpha = Math.max(0, 1 - sw.radius / sw.maxRadius);
-        if (sw.alpha <= 0.01) shockwaves.splice(i, 1);
-      }
-
-      // --- Update Per-Letter Spring & 3D Orientation Physics ---
-      const effectRadius = Math.max(145, Math.min(250, vw * 0.25));
-      const cyclePos = ((time * 10) % (charStates.length + 34)) - 7;
-
-      for (let i = 0; i < charStates.length; i++) {
-        const c = charStates[i];
-
-        if (!prefersReducedMotion) {
-          if (now < c.startAt) {
-            c.opacity = 0;
-            continue;
-          }
-          c.opacity = lerp(c.opacity, 1, 0.22);
-
-          if (now < c.scrambleUntil) {
-            if (now >= c.nextSwap) {
-              c.activeGlyph = randomGlyphFor(c.orig);
-              c.nextSwap = now + 38;
-            }
-            c.glow = Math.max(c.glow, 0.92);
-          } else {
-            c.activeGlyph = c.orig;
-          }
-        } else {
-          c.activeGlyph = c.orig;
-          c.opacity = 1;
-        }
-
-        const gleamDist = Math.abs(i - cyclePos);
-        const gleam = prefersReducedMotion ? 0 : Math.max(0, 1 - gleamDist / 3.2);
-        const ambientFloat = prefersReducedMotion ? 0 : Math.sin(time * 1.9 - i * 0.34) * 1.1;
-        const idleYaw = prefersReducedMotion ? 0 : Math.sin(time * 1.1 + i * 0.25) * 0.045;
-
-        let inf = 0;
-        let dx = 0;
-        let dy = 0;
-        let dist = 9999;
-
-        if (pointer.active && !prefersReducedMotion) {
-          dx = c.cx - pointer.x;
-          dy = c.cy - pointer.y;
-          dist = Math.hypot(dx, dy);
-          if (dist < effectRadius) {
-            const rawInf = 1 - dist / effectRadius;
-            inf = rawInf * rawInf * (3 - 2 * rawInf);
-          }
-        }
-
-        const targetY = ambientFloat - inf * 15 - gleam * 1.8;
-        const targetX = dist > 0.5 && inf > 0 ? (dx / dist) * inf * 4.5 : 0;
-        const targetScale = 1 + inf * 0.14 + gleam * 0.025;
-        const targetRotZ = inf > 0 ? (dx / effectRadius) * inf * 3.2 : 0;
-
-        // Real 3D Pitch & Yaw tilting toward pointer to reveal thick sculpted side walls!
-        const targetRotY = idleYaw + (inf > 0 ? Math.max(-1, Math.min(1, -dx / (effectRadius * 0.75))) * inf * 0.38 : 0);
-        const targetRotX = inf > 0 ? Math.max(-1, Math.min(1, -dy / (effectRadius * 0.75))) * inf * 0.34 : 0;
-
-        c.vx = (c.vx + (targetX - c.x) * 0.18) * 0.72;
-        c.vy = (c.vy + (targetY - c.y) * 0.18) * 0.72;
-        c.x += c.vx;
-        c.y += c.vy;
-
-        c.scale = lerp(c.scale, targetScale, 0.2);
-        c.rotX = lerp(c.rotX, targetRotX, 0.16);
-        c.rotY = lerp(c.rotY, targetRotY, 0.16);
-        c.rotZ = lerp(c.rotZ, targetRotZ, 0.18);
-        c.glow = lerp(c.glow, Math.max(inf, gleam * 0.48), 0.16);
-      }
-
-      // --- WebGL 2-Pass Rendering: Pass 1 (Liquid Background) -> Pass 2 (Drop Shadows + Ray-Marched 3D Letters) ---
-      if (webgl) {
-        const { gl, bgProg, blitProg, glyphProg, quadBuf, glyphBuf, atlasTex, sceneFbo, sceneTex, hasFbo, STRIDE_FLOATS, bgLocs, blitLocs, glyphLocs, trailData, wavesData, shadowVerts, letterVerts } = webgl;
-
-        gl.disable(gl.BLEND);
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, null);
+      if (studio) {
+        const { gl, prog, wordTex, state, locs } = studio;
+        gl.useProgram(prog);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.bindTexture(gl.TEXTURE_2D, wordTex);
+        gl.uniform1i(locs.wordSdf, 0);
 
-        gl.bindFramebuffer(gl.FRAMEBUFFER, hasFbo ? sceneFbo : null);
-        gl.useProgram(bgProg);
-        gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
-        gl.enableVertexAttribArray(bgLocs.posAttr);
-        gl.vertexAttribPointer(bgLocs.posAttr, 2, gl.FLOAT, false, 0, 0);
+        gl.uniform2f(locs.resolution, shaderCanvas.width, shaderCanvas.height);
+        gl.uniform1f(locs.time, prefersReducedMotion ? 0.0 : time);
+        gl.uniform1f(locs.theme, currentTheme);
+        gl.uniform3f(locs.camPos, pointer.camX, 0.15 + pointer.camY, baseDist);
+        gl.uniform3f(locs.lookAt, pointer.camX * 0.14, -0.025 + pointer.camY * 0.12, 0.0);
+        gl.uniform2f(locs.mouse, pointer.x / Math.max(1, vw), 1.0 - pointer.y / Math.max(1, vh));
+        gl.uniform1f(locs.mouseActive, pointer.activeMix);
+        gl.uniform1f(locs.flash, studioFlash);
+        gl.uniform1f(locs.apertureFocus, apertureBlur);
+        gl.uniform2f(locs.wordSize, state.wordW, state.wordH);
+        gl.uniform1f(locs.sdfScale, state.sdfScale);
+        gl.uniform1f(locs.floorY, state.floorY);
+        gl.uniform1f(locs.topY, state.topY);
+        gl.uniform1f(locs.dotU, state.dotU);
 
-        gl.uniform2f(bgLocs.resolution, shaderCanvas.width, shaderCanvas.height);
-        gl.uniform1f(bgLocs.time, prefersReducedMotion ? 0.0 : time);
-        gl.uniform1f(bgLocs.theme, currentThemeMix);
-        gl.uniform2f(bgLocs.mouse, pointer.x / Math.max(1, vw), 1.0 - pointer.y / Math.max(1, vh));
-        gl.uniform2f(bgLocs.mouseVel, pointer.vx / Math.max(1, vw), -pointer.vy / Math.max(1, vh));
-        gl.uniform1f(bgLocs.mouseActive, pointer.haloOpacity);
-
-        trailData.fill(0);
-        for (let i = 0; i < Math.min(12, trail.length); i++) {
-          const tp = trail[i];
-          trailData[i * 4] = tp.x / Math.max(1, vw);
-          trailData[i * 4 + 1] = 1.0 - tp.y / Math.max(1, vh);
-          trailData[i * 4 + 2] = tp.life;
-          trailData[i * 4 + 3] = tp.speed;
-        }
-        gl.uniform4fv(bgLocs.trail, trailData);
-
-        wavesData.fill(0);
-        const minDim = Math.max(1, Math.min(vw, vh));
-        for (let i = 0; i < Math.min(4, shockwaves.length); i++) {
-          const sw = shockwaves[i];
-          wavesData[i * 4] = sw.x / Math.max(1, vw);
-          wavesData[i * 4 + 1] = 1.0 - sw.y / Math.max(1, vh);
-          wavesData[i * 4 + 2] = sw.radius / minDim;
-          wavesData[i * 4 + 3] = sw.alpha;
-        }
-        gl.uniform4fv(bgLocs.waves, wavesData);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
-
-        if (hasFbo) {
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-          gl.useProgram(blitProg);
-          gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
-          gl.enableVertexAttribArray(blitLocs.posAttr);
-          gl.vertexAttribPointer(blitLocs.posAttr, 2, gl.FLOAT, false, 0, 0);
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, sceneTex);
-          gl.uniform1i(blitLocs.sceneTex, 0);
-          gl.drawArrays(gl.TRIANGLES, 0, 6);
-        }
-
-        const scaleFactor = domFontSize / ATLAS_FONT_SIZE;
-        const baseQuadSize = CELL_SIZE * scaleFactor;
-        const baselineShiftPx = (CELL_BASELINE_OFFSET - CELL_SIZE * 0.5) * scaleFactor;
-        const du = CELL_SIZE / ATLAS_W;
-        const dv = CELL_SIZE / ATLAS_H;
-
-        for (let i = 0; i < charStates.length; i++) {
-          const c = charStates[i];
-          const slot = glyphMap.get(c.activeGlyph) || glyphMap.get(c.orig);
-          const u0 = slot.col * du;
-          const v0 = slot.row * dv;
-
-          const qCenterX = c.cx + c.x;
-          const qCenterY = baselineY - baselineShiftPx + c.y;
-          const qSize = baseQuadSize * c.scale;
-          const liftNorm = Math.min(1.0, Math.max(0.0, (-c.y) / 18.0 + c.glow * 0.35));
-
-          const lightShiftX = pointer.active ? (c.cx - pointer.x) * 0.036 * pointer.haloOpacity : 4.0;
-          const lightShiftY = pointer.active ? (c.cy - pointer.y) * 0.036 * pointer.haloOpacity : 6.0;
-          const shCenterX = qCenterX + 5.5 + lightShiftX + liftNorm * 3.5;
-          const shCenterY = qCenterY + 7.5 + lightShiftY + liftNorm * 13.0;
-          const shSize = qSize * (1.02 + liftNorm * 0.05);
-
-          writeGlyphQuad(
-            shadowVerts, i, shCenterX, shCenterY, shSize, c.rotZ,
-            u0, v0, du, dv, i / charStates.length, c.isTld ? 1.0 : 0.0, liftNorm, c.opacity, 0.0, 0.0, 0.0
-          );
-          writeGlyphQuad(
-            letterVerts, i, qCenterX, qCenterY, qSize, c.rotZ,
-            u0, v0, du, dv, i / charStates.length, c.isTld ? 1.0 : 0.0, liftNorm, c.opacity, c.rotX, c.rotY, c.glow
-          );
-        }
-
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.useProgram(glyphProg);
-
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
-        gl.uniform1i(glyphLocs.atlas, 0);
-
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, sceneTex);
-        gl.uniform1i(glyphLocs.sceneTex, 1);
-
-        gl.uniform2f(glyphLocs.resolution, shaderCanvas.width, shaderCanvas.height);
-        gl.uniform2f(glyphLocs.mouse, pointer.x / Math.max(1, vw), 1.0 - pointer.y / Math.max(1, vh));
-        gl.uniform1f(glyphLocs.mouseActive, pointer.haloOpacity);
-        gl.uniform1f(glyphLocs.theme, currentThemeMix);
-        gl.uniform1f(glyphLocs.time, prefersReducedMotion ? 0.0 : time);
-        gl.uniform1f(glyphLocs.hasScene, hasFbo ? 1.0 : 0.0);
-
-        gl.bindBuffer(gl.ARRAY_BUFFER, glyphBuf);
-        const stride = STRIDE_FLOATS * 4;
-        gl.enableVertexAttribArray(glyphLocs.ndcPosAttr);
-        gl.vertexAttribPointer(glyphLocs.ndcPosAttr, 2, gl.FLOAT, false, stride, 0);
-        gl.enableVertexAttribArray(glyphLocs.localAttr);
-        gl.vertexAttribPointer(glyphLocs.localAttr, 2, gl.FLOAT, false, stride, 2 * 4);
-        gl.enableVertexAttribArray(glyphLocs.cellUvAttr);
-        gl.vertexAttribPointer(glyphLocs.cellUvAttr, 4, gl.FLOAT, false, stride, 4 * 4);
-        gl.enableVertexAttribArray(glyphLocs.metaAttr);
-        gl.vertexAttribPointer(glyphLocs.metaAttr, 4, gl.FLOAT, false, stride, 8 * 4);
-        gl.enableVertexAttribArray(glyphLocs.tiltAttr);
-        gl.vertexAttribPointer(glyphLocs.tiltAttr, 4, gl.FLOAT, false, stride, 12 * 4);
-
-        // Pass 2A: Grounded Cast Shadows
-        gl.uniform1f(glyphLocs.mode, 0.0);
-        gl.bufferData(gl.ARRAY_BUFFER, shadowVerts, gl.DYNAMIC_DRAW);
-        gl.drawArrays(gl.TRIANGLES, 0, charStates.length * 6);
-
-        // Pass 2B: True 3D Ray-Marched Extruded Sculpted Letters
-        gl.uniform1f(glyphLocs.mode, 1.0);
-        gl.bufferData(gl.ARRAY_BUFFER, letterVerts, gl.DYNAMIC_DRAW);
-        gl.drawArrays(gl.TRIANGLES, 0, charStates.length * 6);
-
-        gl.disableVertexAttribArray(glyphLocs.localAttr);
-        gl.disableVertexAttribArray(glyphLocs.cellUvAttr);
-        gl.disableVertexAttribArray(glyphLocs.metaAttr);
-        gl.disableVertexAttribArray(glyphLocs.tiltAttr);
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, null);
-        gl.disable(gl.BLEND);
-      } else {
-        for (let i = 0; i < charStates.length; i++) {
-          const c = charStates[i];
-          c.span.textContent = c.activeGlyph;
-          c.span.style.opacity = c.opacity.toFixed(3);
-          c.span.style.transform = `translate3d(${c.x.toFixed(2)}px, ${c.y.toFixed(2)}px, 0) scale(${c.scale.toFixed(3)}) rotate(${c.rotZ.toFixed(2)}deg)`;
-          const base = c.isTld ? palette.tldRgb : palette.baseRgb;
-          const accent = sampleSpectrum(palette.accentStops, i / charStates.length - time * 0.11);
-          const col = mixRgb(base, accent, Math.min(1, c.glow));
-          c.span.style.backgroundImage = `linear-gradient(135deg, ${rgbStr(col)}, ${rgbStr(base)})`;
-        }
       }
 
-      // --- Silk Curl Filaments Flowing Around the 3D Monument (Zero Constellations) ---
-      if (!ribbonCtx) return;
-      ribbonCtx.clearRect(0, 0, vw, vh);
+      // Render ultra-delicate studio air dust bokeh specks in 3D parallax
+      if (dustCtx) {
+        dustCtx.clearRect(0, 0, vw, vh);
+        const isLight = currentTheme > 0.5;
+        for (let i = 0; i < dustMotes.length; i++) {
+          const m = dustMotes[i];
+          m.x += m.vx;
+          m.y += m.vy;
+          if (m.y < -15) { m.y = vh + 15; m.x = Math.random() * vw; }
+          if (m.x < -15) m.x = vw + 15;
+          else if (m.x > vw + 15) m.x = -15;
 
-      const mouseRadius = Math.max(170, Math.min(260, vw * 0.22));
-      const boxPadX = 32;
-      const boxPadY = 26;
-      const boxCx = (brandBounds.left + brandBounds.right) * 0.5;
-      const boxCy = (brandBounds.top + brandBounds.bottom) * 0.5;
-      const boxHalfW = Math.max(60, (brandBounds.right - brandBounds.left) * 0.5 + boxPadX);
-      const boxHalfH = Math.max(24, (brandBounds.bottom - brandBounds.top) * 0.5 + boxPadY);
+          const px = m.x - pointer.camX * 36 * m.depth;
+          const py = m.y + pointer.camY * 26 * m.depth;
+          const breath = 0.65 + 0.35 * Math.sin(time * 0.9 + m.phase);
+          const a = m.alpha * breath * (isLight ? 0.85 : 1.0);
 
-      for (let i = 0; i < filaments.length; i++) {
-        const f = filaments[i];
-
-        if (!prefersReducedMotion) {
-          const angle =
-            Math.sin(f.x * 0.0021 + time * 0.42 + f.phase * 0.15) * 2.15 +
-            Math.cos(f.y * 0.0021 - time * 0.34) * 2.15;
-          f.vx += Math.cos(angle) * 0.085 * f.speedBias;
-          f.vy += Math.sin(angle) * 0.085 * f.speedBias;
-        }
-
-        if (pointer.active) {
-          const dx = f.x - pointer.x;
-          const dy = f.y - pointer.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < mouseRadius && dist > 1) {
-            const rawF = 1 - dist / mouseRadius;
-            const factor = rawF * rawF;
-            const nx = dx / dist;
-            const ny = dy / dist;
-            if (dist < mouseRadius * 0.48) {
-              f.vx += nx * factor * 0.42;
-              f.vy += ny * factor * 0.42;
-            }
-            f.vx += -ny * factor * 0.26 + pointer.vx * factor * 0.042;
-            f.vy += nx * factor * 0.26 + pointer.vy * factor * 0.042;
-            f.energy = lerp(f.energy, Math.min(1, rawF * 1.25), 0.18);
+          const grad = dustCtx.createRadialGradient(px, py, 0, px, py, m.r * 2.2);
+          if (isLight) {
+            grad.addColorStop(0, `rgba(255, 250, 240, ${a.toFixed(3)})`);
+            grad.addColorStop(1, 'rgba(255, 250, 240, 0)');
           } else {
-            f.energy *= 0.94;
+            grad.addColorStop(0, `rgba(240, 232, 220, ${a.toFixed(3)})`);
+            grad.addColorStop(1, 'rgba(240, 232, 220, 0)');
           }
-        } else {
-          f.energy *= 0.94;
+          dustCtx.fillStyle = grad;
+          dustCtx.beginPath();
+          dustCtx.arc(px, py, m.r * 2.2, 0, Math.PI * 2);
+          dustCtx.fill();
         }
-
-        const ndx = (f.x - boxCx) / boxHalfW;
-        const ndy = (f.y - boxCy) / boxHalfH;
-        const boxDist = Math.hypot(ndx, ndy);
-        if (boxDist < 1.28 && boxDist > 0.01) {
-          const deflect = (1.28 - boxDist) * 0.30;
-          f.vx += (ndx / boxDist) * deflect;
-          f.vy += (ndy / boxDist) * deflect;
-        }
-
-        for (let s = 0; s < shockwaves.length; s++) {
-          const sw = shockwaves[s];
-          const dx = f.x - sw.x;
-          const dy = f.y - sw.y;
-          const dist = Math.hypot(dx, dy);
-          if (Math.abs(dist - sw.radius) < 28 && dist > 1) {
-            const kick = sw.alpha * 1.1;
-            f.vx += (dx / dist) * kick;
-            f.vy += (dy / dist) * kick;
-            f.energy = Math.min(1, f.energy + sw.alpha * 0.85);
-          }
-        }
-
-        f.vx *= 0.955;
-        f.vy *= 0.955;
-        const mag = Math.hypot(f.vx, f.vy);
-        if (mag > 4.6) {
-          f.vx = (f.vx / mag) * 4.6;
-          f.vy = (f.vy / mag) * 4.6;
-        }
-
-        f.x += f.vx;
-        f.y += f.vy;
-
-        let wrapped = false;
-        if (f.x < -16) { f.x = vw + 14; wrapped = true; }
-        else if (f.x > vw + 16) { f.x = -14; wrapped = true; }
-        if (f.y < -16) { f.y = vh + 14; wrapped = true; }
-        else if (f.y > vh + 16) { f.y = -14; wrapped = true; }
-
-        if (wrapped) {
-          f.pts = [{ x: f.x, y: f.y }];
-        } else {
-          f.pts.push({ x: f.x, y: f.y });
-          if (f.pts.length > f.maxLen) f.pts.shift();
-        }
-
-        const fadeNearWord = boxDist < 1.05 ? Math.max(0.05, boxDist * boxDist * 0.4) : 1.0;
-
-        if (f.pts.length >= 3) {
-          const rgb = palette.filamentStops[f.colorIdx];
-          const alpha = Math.min(0.85, palette.filamentAlpha + f.energy * palette.filamentBoostAlpha) * fadeNearWord;
-
-          ribbonCtx.lineCap = 'round';
-          ribbonCtx.lineJoin = 'round';
-
-          for (let k = 1; k < f.pts.length - 1; k++) {
-            const p0 = f.pts[k - 1];
-            const p1 = f.pts[k];
-            const p2 = f.pts[k + 1];
-            const mx1 = (p0.x + p1.x) * 0.5;
-            const my1 = (p0.y + p1.y) * 0.5;
-            const mx2 = (p1.x + p2.x) * 0.5;
-            const my2 = (p1.y + p2.y) * 0.5;
-            const segT = k / (f.pts.length - 1);
-
-            ribbonCtx.strokeStyle = rgbStr(rgb, alpha * segT * segT);
-            ribbonCtx.lineWidth = Math.max(0.35, f.width * (0.35 + segT * 0.9 + f.energy * 0.6));
-            ribbonCtx.beginPath();
-            ribbonCtx.moveTo(mx1, my1);
-            ribbonCtx.quadraticCurveTo(p1.x, p1.y, mx2, my2);
-            ribbonCtx.stroke();
-          }
-        }
-      }
-
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const sp = sparks[i];
-        sp.x += sp.vx;
-        sp.y += sp.vy;
-        sp.vx *= 0.94;
-        sp.vy *= 0.94;
-        sp.life -= 0.038;
-        if (sp.life <= 0) {
-          sparks.splice(i, 1);
-          continue;
-        }
-        const rgb = palette.filamentStops[sp.colorIdx];
-        ribbonCtx.fillStyle = rgbStr(rgb, sp.life * 0.65);
-        ribbonCtx.beginPath();
-        ribbonCtx.arc(sp.x, sp.y, sp.size * sp.life, 0, Math.PI * 2);
-        ribbonCtx.fill();
       }
     }
 
-    function frame(now) {
+    function frame() {
       if (document.hidden) {
         rafId = null;
         return;
       }
       time += 0.016;
-      updateSceneAndPhysics(now);
+      renderFrame();
       rafId = requestAnimationFrame(frame);
     }
 
@@ -2288,11 +1609,8 @@
           cancelAnimationFrame(rafId);
           rafId = null;
         }
-      } else {
-        measureCharPositions();
-        if (rafId === null) {
-          rafId = requestAnimationFrame(frame);
-        }
+      } else if (rafId === null) {
+        rafId = requestAnimationFrame(frame);
       }
     });
   }
