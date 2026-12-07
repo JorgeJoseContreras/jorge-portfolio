@@ -1342,7 +1342,6 @@ html.resume-checking body.resume-page {
 }
 
 .minimal-landing-container {
-  position: relative;
   width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
@@ -1350,149 +1349,17 @@ html.resume-checking body.resume-page {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  overflow: hidden;
-  touch-action: none;
   text-align: center;
-  background-color: #06070c;
-  isolation: isolate;
-}
-
-[data-theme="light"] .minimal-landing-container {
-  background-color: #f7f4ed;
-}
-
-/* Layer 1: Full-Res WebGL Liquid Fluid & Caustic Shader */
-.shader-bg-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  pointer-events: none;
-  z-index: 0;
-}
-
-/* Layer 2: High-DPI Silky Curl-Flow Filaments Overlay (No Polygons) */
-.interactive-bg-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  pointer-events: none;
-  z-index: 1;
-}
-
-/* Layer 3: Soft Optical Mouse Halo */
-.bg-cursor-halo {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 480px;
-  height: 480px;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 2;
-  opacity: var(--halo-opacity, 0);
-  transform: translate3d(calc(var(--cx-px, 50vw) - 240px), calc(var(--cy-px, 50vh) - 240px), 0);
-  background: radial-gradient(
-    circle,
-    rgba(212, 163, 115, 0.10) 0%,
-    rgba(99, 102, 241, 0.06) 38%,
-    rgba(56, 189, 248, 0.025) 60%,
-    transparent 74%
-  );
-  transition: opacity 0.45s ease;
-  will-change: transform, opacity;
-}
-
-[data-theme="light"] .bg-cursor-halo {
-  background: radial-gradient(
-    circle,
-    rgba(255, 255, 255, 0.35) 0%,
-    rgba(79, 70, 229, 0.07) 40%,
-    rgba(14, 165, 233, 0.03) 62%,
-    transparent 74%
-  );
-}
-
-.minimal-landing-container.webgl-type-active .bg-cursor-halo {
-  display: none;
-}
-
-/* Layer 4: Sculpted Physical 3D Typography Stage */
-.minimal-brand-stage {
-  position: relative;
-  z-index: 5;
-  padding: 28px 16px;
-  cursor: default;
+  background-color: var(--bg);
 }
 
 .minimal-landing-brand {
-  position: relative;
   font-family: var(--font-sans);
-  font-size: clamp(1.18rem, 4.8vw, 5.0rem);
-  font-weight: 800;
-  color: #f3efe6;
-  letter-spacing: -0.024em;
-  line-height: 1.15;
+  font-size: clamp(1.05rem, 4.2vw, 3.5rem);
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: -0.025em;
+  line-height: 1.2;
   margin: 0;
   white-space: nowrap;
-  display: inline-flex;
-  align-items: baseline;
-  justify-content: center;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-[data-theme="light"] .minimal-landing-brand {
-  color: #12141e;
-}
-
-.brand-visual-row {
-  display: inline-flex;
-  align-items: baseline;
-  justify-content: center;
-}
-
-.brand-baseline-probe {
-  display: inline-block;
-  width: 0;
-  height: 0;
-  vertical-align: baseline;
-  pointer-events: none;
-}
-
-.brand-char-wrap {
-  display: inline-block;
-  position: relative;
-  text-align: center;
-  vertical-align: baseline;
-}
-
-.brand-char {
-  position: relative;
-  z-index: 1;
-  display: inline-block;
-  transform-origin: 50% 60%;
-  will-change: transform, background-image, opacity;
-}
-
-/* When 3D physical WebGL letter rendering is active, keep DOM layout crisp & transparent */
-.minimal-landing-container.webgl-type-active .brand-char {
-  opacity: 0 !important;
-  color: transparent !important;
-}
-
-.minimal-landing-container:not(.webgl-type-active) .brand-char {
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bg-cursor-halo {
-    display: none;
-  }
 }
