@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#0f1013">
 
   <!-- SEO Meta -->
-  <title>JorgeJoseContreras.com</title>
+  <title>Zengine Development Updates</title>
   <meta name="description" content="Jorge Jose Contreras — Software engineer in South Florida building autonomous trading bots, AI workflows, data pipelines, and automation tools. View projects and resume.">
   <meta name="keywords" content="Jorge Jose Contreras, Jorge Contreras, software engineer, trading bots, AI automation, South Florida, developer portfolio">
   <meta name="author" content="Jorge Jose Contreras">
@@ -54,14 +54,36 @@
   <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=26">
+  <link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
-  <!-- Minimal Holding Screen -->
-  <main class="minimal-landing-container" id="minimalHoldingScreen">
-    <h1 class="minimal-landing-brand">JorgeJoseContreras.com</h1>
-    <a href="https://zengine-extension-updates.web.app/" class="minimal-landing-link" target="_blank" rel="noopener noreferrer">Zengine Development Updates &rarr;</a>
+  <!-- Masked Forward to Zengine Development Updates -->
+  <main class="masked-forward-shell" id="maskedForwardShell">
+    <iframe
+      id="maskedForwardFrame"
+      class="masked-forward-frame"
+      src="https://zengine-extension-updates.web.app/"
+      title="Zengine Development Updates"
+      referrerpolicy="no-referrer-when-downgrade"
+      allow="clipboard-read; clipboard-write"
+      loading="eager"
+    ></iframe>
+    <noscript>
+      <p class="masked-forward-fallback">
+        Continue to <a href="https://zengine-extension-updates.web.app/">Zengine Development Updates</a>.
+      </p>
+    </noscript>
   </main>
+  <script>
+    (function () {
+      var f = document.getElementById('maskedForwardFrame');
+      if (!f) return;
+      var suffix = (window.location.search || '') + (window.location.hash || '');
+      if (suffix) {
+        f.src = 'https://zengine-extension-updates.web.app/' + suffix;
+      }
+    })();
+  </script>
 
   <!-- ============================================================== -->
   <!-- PRESERVED SITE CONTENT (HIDDEN FOR NOW - DO NOT DELETE)        -->
@@ -330,6 +352,6 @@
   </div>
   <!-- END PRESERVED SITE CONTENT -->
 
-  <script src="script.js?v=26"></script>
+  <script src="script.js?v=27"></script>
 </body>
 </html>
