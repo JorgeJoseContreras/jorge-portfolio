@@ -1346,8 +1346,10 @@ html.resume-checking body.resume-page {
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 18px;
   padding: 24px;
   text-align: center;
   background-color: var(--bg);
@@ -1362,4 +1364,25 @@ html.resume-checking body.resume-page {
   line-height: 1.2;
   margin: 0;
   white-space: nowrap;
+}
+
+.minimal-landing-link {
+  font-family: var(--font-sans);
+  font-size: clamp(0.88rem, 1.3vw, 1.05rem);
+  font-weight: 500;
+  color: var(--text-muted);
+  text-decoration: none;
+  padding: 8px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  transition: color var(--transition), border-color var(--transition), background-color var(--transition);
+}
+
+.minimal-landing-link:hover,
+.minimal-landing-link:focus-visible {
+  color: var(--accent);
+  border-color: var(--border-hover);
+  background-color: var(--accent-soft);
+  text-decoration: none;
+  outline: none;
 }
