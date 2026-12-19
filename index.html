@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#0f1013">
 
   <!-- SEO Meta -->
-  <title>Zengine Development Updates</title>
+  <title>Development Updates</title>
   <meta name="description" content="Jorge Jose Contreras — Software engineer in South Florida building autonomous trading bots, AI workflows, data pipelines, and automation tools. View projects and resume.">
   <meta name="keywords" content="Jorge Jose Contreras, Jorge Contreras, software engineer, trading bots, AI automation, South Florida, developer portfolio">
   <meta name="author" content="Jorge Jose Contreras">
@@ -57,20 +57,20 @@
   <link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
-  <!-- Masked Forward to Zengine Development Updates -->
+  <!-- Masked Forward to Development Updates -->
   <main class="masked-forward-shell" id="maskedForwardShell">
     <iframe
       id="maskedForwardFrame"
       class="masked-forward-frame"
-      src="https://zengine-extension-updates.web.app/"
-      title="Zengine Development Updates"
+      src="https://jorge-development-updates.web.app/#ahb"
+      title="Development Updates"
       referrerpolicy="no-referrer-when-downgrade"
       allow="clipboard-read; clipboard-write"
       loading="eager"
     ></iframe>
     <noscript>
       <p class="masked-forward-fallback">
-        Continue to <a href="https://zengine-extension-updates.web.app/">Zengine Development Updates</a>.
+        Continue to <a href="https://jorge-development-updates.web.app/#ahb">Development Updates</a>.
       </p>
     </noscript>
   </main>
@@ -78,9 +78,12 @@
     (function () {
       var f = document.getElementById('maskedForwardFrame');
       if (!f) return;
-      var suffix = (window.location.search || '') + (window.location.hash || '');
-      if (suffix) {
-        f.src = 'https://zengine-extension-updates.web.app/' + suffix;
+      var base = 'https://jorge-development-updates.web.app/';
+      var search = window.location.search || '';
+      var hash = (window.location.hash && window.location.hash !== '#') ? window.location.hash : '#ahb';
+      var target = base + search + hash;
+      if (f.src !== target) {
+        f.src = target;
       }
     })();
   </script>
